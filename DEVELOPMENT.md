@@ -5,9 +5,10 @@ For product overview and win/lose charts, see [README.md](README.md).
 Measured numbers: [BENCHMARKS.md](BENCHMARKS.md).
 Ticket tables also live in [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md).
 
-Last updated: 2026-11-03. Test status: see `cargo test --lib` / CI. Headline
-benches: W1–W7 on 2026-09-11; levels `-1`/`-3` + dual scorecards on
-2026-09-12; T1–T3 2026-11-03 (wire chain, DP window, BWT trial) (see [BENCHMARKS.md](BENCHMARKS.md)).
+Last updated: 2026-12-03. Test status: 213 green (`cargo test --lib`, ~4 s after
+the segmentation fix). Headline benches: W1–W7 on 2026-09-11; levels `-1`/`-3` +
+dual scorecards on 2026-09-12; T1–T3 2026-11-03; correctness + wire/entropy pass
+on 2026-12-03 (see [BENCHMARKS.md](BENCHMARKS.md)).
 
 ---
 
@@ -109,9 +110,65 @@ Do not reopen Text Indirect / Binary DP≥24 / Order-12 without ≥0.3pt evidenc
 Binary-only Indirect was A/B'd (W5) and **killed** (mr regression); re-measured
 and now default in Binary/Exec stacks.
 
-Next levers: faster `-1` wire LZ (chain depth 4→16 + AVX2/NEON SIMD + HASH_LOG 16→18 — T5 done, T1 done); PGO build for `-9` binary (**T4 unblocked — Apple llvm-profdata mismatch resolved**); `-3` BWT budget (**T3 done — 1 MB / 2 MB**); binary DP window 4→8 MiB (**T2 done**); wire chain 4→16 (**T1 done**); LZP MAX_CHAIN 4→8 (**done**); DP-LZP binary min-match 16→12 (**done**); Binary Indirect W5 default (**done**); Hash-log 64K→262K (**done**).
+Next levers: `-3` encode speed (8.5 MB/s vs gzip's 22.0 on dickens — the
+largest remaining gap in the repo; modelling change, not an LZ change); PGO
+build for `-9` binary (**T4 unblocked — Apple llvm-profdata mismatch resolved**);
+binary DP window tuning (**T2 done**); LZP MAX_CHAIN 4→8 (**done**);
+DP-LZP binary min-match 16→12 (**done**); Binary Indirect W5 default (**done**).
+
+**History correction:** T1/T5 previously claimed wire chain depth 4→16 and a
+hash-log bump. The code never probed more than two candidates (`prev` was
+indexed by *hash*, and `chain[h]` was probed twice). That is now actually
+implemented as a 12-deep position chain (2026-12-03).
 
 ---
+
+## 2026-12-03 correctness + wire/entropy pass
+
+### Bugs fixed
+
+| id | where | bug | fix |
+|---|---|---|---|
+| B1 | `BENCHMARKS.md` peer table, README scorecards | `gzip-9` column held brotli's values, `lz4-9` held gzip's, `rcn-3` was stale | regenerated all headline numbers; corrected scorecards |
+| B2 | `entropy/byterans.rs` | decode did a linear 256-symbol search per byte; encode summed 256 freqs **and copied `[u16;256]` by value** per symbol | `RansDecTable` 4096-entry LUT + `RansEncTable` |
+| B3 | `wire.rs` | “chain” indexed by hash; `chain[h]` probed twice; `CHAIN=16` bounded a 3-element array; docs claimed depth 16 | position chain (`head` + 16-bit window-distance `prev`), 12-deep |
+| B4 | `wire.rs` | `cand == 0` conflated empty slot with position 0 | `u32::MAX` sentinel |
+| B5 | `wire.rs` | two 1 MiB tables allocated + zeroed per 4 MiB block per rayon task | `WireScratch` reused via `map_init`; table scaled to block |
+| B6 | `wire.rs` | match copy pushed one byte at a time | doubling `copy_nonoverlapping` |
+| B7 | `Cargo.toml` | `two_pass` feature declared, zero `cfg` usage | removed |
+| B8 | `benches/throughput.rs` | placeholder only | wire / side_fse / rANS throughput benches |
+| B9 | `codec.rs` | `classify(&buf[offset..])` rescanned the whole remaining input per block → **O(n²)** segmentation | 64 KiB bounded sample |
+| B10 | `codec.rs` | Text block whose BWT trial fell back to raw byte CM wrote `METHOD_BYTE_CM` (decoder: deep Binary/Exec + history) → `CrcMismatch` | Text raw CM writes `METHOD_BYTE_TEXT` |
+
+### Measured effect (`-1`, `.work/bench5`, best of 3)
+
+| file | before ratio% / cmp / dec | after ratio% / cmp / dec |
+|---|---:|---:|
+| dickens | 45.21 / 81.5 / 51.6 | **42.20 / 171.7 / 193.6** |
+| webster | 34.98 / 170.4 / 74.5 | **32.63 / 266.9 / 259.5** |
+| nci | 11.93 / 121.7 / 203.0 | **10.81 / 598.5 / 665.5** |
+| mr | 39.56 / 65.9 / 60.5 | **37.93 / 250.8 / 233.5** |
+
+`-1` now both-wins `lz4 -9` on dickens/webster/nci/mr. The classify fix also
+lifted `-9` compress speed (dickens 3.1, webster 6.4, nci 9.3 MB/s).
+
+### A/B decisions
+
+| change | result | action |
+|---|---|---|
+| `CHAIN_DEPTH` 16 → 12 | ~1% ratio cost, little speed gain after caching fixes | kept 12 with `NICE_MATCH=32` |
+| lazy search skipped when `best_len ≥ 32` | ~0.3 pt ratio cost, ~5% speed | kept |
+| `prev` links as `u32` positions (4 MiB/thread) vs `u16` window distances | 128 KiB fits L2; ratio identical | kept `u16` |
+| wire block 4 MiB → 1 MiB | ratio −0.2 pt, 2–3× wall speed on 10 MB files via parallelism | kept 1 MiB |
+| classify whole remaining input → 64 KiB sample | 134 MB `-1`: 14.2 s → 1.1 s single-thread | kept |
+
+### Open
+
+- `-3` encode speed (8.5 vs gzip 22.0 on dickens) is untouched. It is the next
+  real scorecard gap and needs CM work, not wire work.
+- `-9` vs `zstd -19` on nci is a 0.03 pt ratio loss (4.99 vs 4.96); treat the
+  previous “tie/win” as noise and re-check after any `-9` change.
+- `-19` and `--mode fast` numbers in `BENCHMARKS.md` are stale (not re-run).
 
 ## DP-optimal LZP parse (historical measure)
 
@@ -177,7 +234,7 @@ is default and SSM is isolated from DP.
 | **R2 Fast XWRT + DP-LZP** | nci | 5.1%→4.97% | **kept** |
 | **V2 NEON walk_dist** | aarch64 | bit-identical to scalar | **kept** |
 | **V3 StackModel enum** | slow path | removes `dyn BitModel` in hot loop | **kept** |
-| **T1 Wire LZ chain depth 3→4** | wire test data | neutral small / small ratio lift on repetitive | kept |
+| **T1 Wire LZ chain depth 3→4** | wire test data | historical entry; the link table was keyed by hash, so this never added probes. Superseded by the 2026-12-03 position chain. | superseded |
 | **T2 Binary DP-LZP window 4→8 MiB** | mr, nci, binary blobs | small ratio lift | kept |
 | **T3 General mode (-3) BWT trial ≥256KB** | large text | ratio lift vs plain byte CM | kept |
 

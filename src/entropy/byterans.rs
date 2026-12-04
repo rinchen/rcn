@@ -21,6 +21,96 @@ pub const BYTE_SCALE: u32 = 1 << 12;
 /// Lower bound for the decoder state: state is kept in `[BYTE_L, 2^32)`.
 const BYTE_L: u32 = 1 << 23;
 
+/// Encoder-side distribution table: symbol frequency and the cumulative
+/// frequency before it. Built once per stream so the hot loop does not rescan
+/// the 256-symbol distribution for every byte.
+pub struct RansEncTable {
+    freq: [u16; 256],
+    cum: [u32; 256],
+}
+
+impl RansEncTable {
+    /// Build from a normalized distribution (sum = [`BYTE_SCALE`]).
+    #[must_use]
+    pub fn new(probs: &[u16; 256]) -> Self {
+        let mut freq = [0u16; 256];
+        let mut cum = [0u32; 256];
+        let mut running = 0u32;
+        for s in 0..256 {
+            freq[s] = probs[s];
+            cum[s] = running;
+            running += u32::from(probs[s]);
+        }
+        Self { freq, cum }
+    }
+
+    #[inline]
+    fn fc(&self, symbol: u8) -> (u32, u32) {
+        let s = usize::from(symbol);
+        (u32::from(self.freq[s]), self.cum[s])
+    }
+}
+
+/// Decoder-side lookup table indexed by the low 12 bits of the rANS state.
+/// Turns the per-symbol symbol search into one indexed load.
+pub struct RansDecTable {
+    sym: Vec<u8>,
+    freq: Vec<u16>,
+    cum: Vec<u16>,
+}
+
+impl RansDecTable {
+    /// Build from a normalized distribution (sum = [`BYTE_SCALE`]).
+    #[must_use]
+    pub fn new(probs: &[u16; 256]) -> Self {
+        let scale = BYTE_SCALE as usize;
+        let mut sym = vec![0u8; scale];
+        let mut freq = vec![0u16; scale];
+        let mut cum = vec![0u16; scale];
+
+        let mut running = 0usize;
+        let mut last = 0u8;
+        for s in 0..256 {
+            let f = usize::from(probs[s]);
+            if f == 0 {
+                continue;
+            }
+            let end = (running + f).min(scale);
+            for slot in running..end {
+                sym[slot] = s as u8;
+                freq[slot] = probs[s];
+                cum[slot] = running as u16;
+            }
+            running = end;
+            last = s as u8;
+            if running == scale {
+                break;
+            }
+        }
+        // A corrupt stream may under-subscribe the scale. Keep the tail
+        // decodable with the last symbol instead of leaving zero entries.
+        if let Some(fill) = probs.get(usize::from(last)).copied() {
+            for slot in running..scale {
+                sym[slot] = last;
+                freq[slot] = fill;
+                cum[slot] = running as u16;
+            }
+        }
+
+        Self { sym, freq, cum }
+    }
+
+    #[inline]
+    fn get(&self, cdf: u32) -> (u8, u32, u32) {
+        let slot = (cdf as usize) & (BYTE_SCALE as usize - 1);
+        (
+            self.sym[slot],
+            u32::from(self.freq[slot]),
+            u32::from(self.cum[slot]),
+        )
+    }
+}
+
 /// Byte-level rANS encoder. Buffers symbols; [`finish`](Self::finish) encodes in
 /// reverse (the rANS convention) and returns the byte stream.
 pub struct RansByteEncoder {
@@ -53,12 +143,18 @@ impl RansByteEncoder {
     /// rANS encodes *reverse* order: the last symbol encoded is decoded first.
     /// To keep the caller's natural forward order, symbols are buffered here and
     /// emitted in reverse by [`finish`](Self::finish).
+    ///
+    /// This rebuilds the cumulative table on every call. Hot loops should build
+    /// a [`RansEncTable`] once and use [`encode_symbol_t`](Self::encode_symbol_t).
     pub fn encode_symbol(&mut self, symbol: u8, probs: [u16; 256]) {
-        let freq = u32::from(probs[usize::from(symbol)]);
-        let cum = probs[..usize::from(symbol)]
-            .iter()
-            .map(|&p| u32::from(p))
-            .sum::<u32>();
+        let table = RansEncTable::new(&probs);
+        self.encode_symbol_t(symbol, &table);
+    }
+
+    /// Encode `symbol` against a precomputed distribution table.
+    #[inline]
+    pub fn encode_symbol_t(&mut self, symbol: u8, table: &RansEncTable) {
+        let (freq, cum) = table.fc(symbol);
         self.syms.push((freq, cum));
     }
 
@@ -129,12 +225,19 @@ impl<'a> RansByteDecoder<'a> {
     ///
     /// Mirrors `RansDecAdvance`: decode first, then renormalize — the inverse
     /// of the encoder, which renormalizes *before* encoding.
+    ///
+    /// This rebuilds the lookup table on every call. Hot loops should build a
+    /// [`RansDecTable`] once and use [`decode_symbol_t`](Self::decode_symbol_t).
     #[must_use]
     pub fn decode_symbol(&mut self, probs: &[u16; 256]) -> u8 {
-        let (sym, freq, cum) = {
-            let cdf = self.state & (BYTE_SCALE - 1);
-            find_symbol(probs, cdf)
-        };
+        let table = RansDecTable::new(probs);
+        self.decode_symbol_t(&table)
+    }
+
+    /// Decode one symbol against a precomputed lookup table.
+    #[must_use]
+    pub fn decode_symbol_t(&mut self, table: &RansDecTable) -> u8 {
+        let (sym, freq, cum) = table.get(self.state & (BYTE_SCALE - 1));
         self.advance(freq, cum);
         sym
     }
@@ -167,6 +270,7 @@ impl<'a> RansByteDecoder<'a> {
 /// return `(symbol, freq_of_symbol, cum_before_symbol)`. The distribution sums
 /// to [`BYTE_SCALE`] with every symbol ≥ 1, so the linear scan terminates
 /// correctly.
+#[cfg(test)]
 fn find_symbol(probs: &[u16; 256], cdf: u32) -> (u8, u32, u32) {
     let mut running = 0u32;
     for (s, &p) in probs.iter().enumerate() {
@@ -227,13 +331,40 @@ impl RansByteEncoder32 {
     pub const fn new() -> Self {
         Self {
             states: [BYTE_L; RANS32_LANES],
-            pending: [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(),
-                      Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(),
-                      Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(),
-                      Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(),
-                      Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(),
-                      Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(),
-                      Vec::new(), Vec::new()],
+            pending: [
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+            ],
             syms: Vec::new(),
         }
     }
@@ -586,6 +717,11 @@ mod tests {
         }
         let buf32 = enc32.finish();
         // 4-byte state vs 4+128+128 header.
-        assert!(buf32.len() <= buf.len() + 256, "buf32 {} vs buf {}", buf32.len(), buf.len());
+        assert!(
+            buf32.len() <= buf.len() + 256,
+            "buf32 {} vs buf {}",
+            buf32.len(),
+            buf.len()
+        );
     }
 }

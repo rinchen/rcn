@@ -1,7 +1,7 @@
 # Rcn Optimization Opportunity Log
 
-Last updated: 2026-09-12
-Test status: see `cargo test --lib` (198+; with or without `no_avx2`)
+Last updated: 2026-12-03
+Test status: see `cargo test --lib` (213; with or without `no_avx2`)
 Headline benches: W1–W7 on 2026-09-11; levels `-1`/`-3` + dual scorecards 2026-09-12 (README).
 
 Human-readable TODO, A/B history, and CI notes: [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -187,3 +187,17 @@ macOS `sample` on release `rcn` (ARM64, stripped — no demangled frames):
 | 2026-11-03 | **T6 — Parallel wire token encoding**: Wire blocks are already parallel via `parallel_idxs` (codec.rs:519). No change needed. |
 | 2026-11-03 | **T7 — Wire hash optimization**: Switched `hash4` from simple multiply-shift to MurmurHash3-inspired 32-bit mix (0xC2B2AE3D × 2). Better distribution on structured data. Tests pass; `-1` wire speedup measured on headline corpus. |
 | 2026-11-03 | **T8 — Binary DP-LZP parallel encode (-19)**: Slow binary/exec blocks already processed in serial Phase 2 with match_hist; block-level parallel already covers Fast Text/Random (W3). No additional change needed — DP-LZP is sequential by design (match hist dependency). |
+| 2026-12-03 | **B10 — Text raw-CM method byte (correctness):** a Text block whose BWT trial fell back to raw byte CM wrote `METHOD_BYTE_CM`, which the decoder rebuilds as the deep Binary/Exec stack *with* cross-block match history. Round-trip failed with `CrcMismatch` once classification sampling made that path reachable. `(Fast, RawCm)` now maps to `METHOD_BYTE_TEXT`. Tests: mixed text/noise fixtures. **213/213** |
+| 2026-12-03 | **B9 — Bounded classification sampling:** `classify(&buf[offset..])` scanned the entire remaining input for every block (O(n²)). Now samples 64 KiB. 134 MB `-1` single-thread: 14.2 s → 1.1 s; `cargo test --lib`: ~70 s → ~4 s. |
+| 2026-12-03 | **B2 — rANS lookup tables:** `RansDecTable` (4096-entry cdf→symbol LUT) and `RansEncTable` (freq/cum) replace the per-byte linear search and by-value `[u16;256]` copy. Side-FSE and wire token coding use the table API. `benches/throughput.rs` now measures both. |
+| 2026-12-03 | **B3/B4/B5 — Wire match finder:** real position chain (`head` + 16-bit window-distance `prev`, 12 deep, `u32::MAX` empty sentinel), table width scaled to block, `WireScratch` reused per rayon worker via `map_init`. Wire block 4 MiB → 1 MiB (ratio −0.2 pt, 2–3× wall speed on 10 MB files). `-1` dickens 45.21% → **42.20%**. |
+| 2026-12-03 | **B6 — Wire match copy:** doubling `copy_nonoverlapping` instead of byte-at-a-time `push`. `-1` decode: dickens 52 → 194 MB/s, nci 203 → 666 MB/s. |
+| 2026-12-03 | **B8 — Real throughput benches:** `benches/throughput.rs` covers wire compress/decompress, side-FSE pack/unpack, and rANS encode/decode (1 MiB each). |
+| 2026-12-03 | **B1 — Scoreboard correction:** peer table columns were shifted (`gzip-9` held brotli, `lz4-9` held gzip) and `rcn-3` was stale. All headline rcn/peer numbers re-measured; README scorecards regenerated. `-1` now both-wins `lz4 -9` on dickens/webster/nci/mr; `-3` wins ratio vs gzip on all four. |
+| 2026-12-03 | **B7 — Dead feature removed:** `two_pass` was declared in `Cargo.toml` with no `cfg` usage anywhere. Removed. |
+
+**Corrections to earlier entries (2026-11-03):** T1 (“chain depth 4→16”), T5
+(hash-log), and T6/T7 reference a link table keyed by hash with `chain[h]`
+probed twice; no entry ever added real chain depth. The depth claim only became
+true with the 2026-12-03 position chain. T8 was also already-parallel; no code
+change came from it.

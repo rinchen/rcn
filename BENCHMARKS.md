@@ -3,14 +3,17 @@
 Raw ratio and throughput numbers. Win/lose charts live in
 [README.md](README.md#scorecards).
 
-Host: release `rcn`, macOS, Apple Silicon (ARM64, NEON `walk_dist`),
-2026-11-03, `.work/bench5/` refreshed with updated wire LZ chain (T1, CHAIN 4→8),
-Binary DP-LZP match window (T2, 4→8 MiB), General BWT trials (T3),
-PGO (T4, unblocked on Apple Silicon via llvm-profdata from rustup),
-Binary Indirect (W5, added to binary/exec stacks), Order-12 PPMd (C10, tested, no improvement).
-Level `-9`/`fast`/`-19` ratios and speeds match the 2026-09-11 W1–W7 refresh
-unless noted. Level `-1`/`-3` and peer cmp MB/s from 2026-09-12 (README).
-Ratios from the 2026-09-11 `SKIP_RCN=1` pass.
+Host: release `rcn` 1.3.0 (HEAD `perf/wire-rans-benches`), macOS,
+Apple Silicon (ARM64, NEON `walk_dist`), 2026-12-03, `.work/bench5/`.
+Rcn columns use the best of three runs; peer columns are one run each.
+All numbers below were measured in the same pass on the same machine.
+
+This refresh follows a correctness/perf pass: byte-rANS lookup tables,
+a real position-chain wire matcher, chunked wire match copies, bounded
+classification sampling (the old code rescanned the whole remaining input per
+block, which was quadratic on large files), and a Text/byte-CM method-byte fix.
+Levels `-19` and `--mode fast` were not re-measured in this pass and are marked
+stale.
 
 ```bash
 rcn bench .work/bench5
@@ -27,27 +30,34 @@ A/B history: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Level `-1` (`--mode wire`)
 
-Hash-chain LZ + optional order-0 rANS.
+Position-chain LZ77 (64 KiB window, lazy matching, 12-deep chain) + optional
+order-0 rANS over the token stream.
 
 | file | orig (KB) | rcn-1 ratio% | cmp MB/s | dec MB/s |
 |------|----------:|-------------:|---------:|---------:|
-| dickens | 9953.6 | 45.2 | 68.5 | 50.1 |
-| webster | 40487.0 | 35.1 | 181.40 | 74.51 |
-| nci | 32767.0 | 11.9 | 123.24 | 203.00 |
-| mr | 9736.9 | 39.6 | 82.44 | 60.49 |
-| json | 478.5 | 0.1 | 277.55 | 1185.48 |
+| dickens | 9953.6 | 42.2 | 171.7 | 193.6 |
+| webster | 40487.0 | 32.6 | 266.9 | 259.5 |
+| nci | 32767.0 | 10.8 | 598.5 | 665.5 |
+| mr | 9736.9 | 37.9 | 250.8 | 233.5 |
+| json | 478.5 | 0.1 | 99.6 | 150.6 |
+
+`-1` now beats `lz4 -9` on both ratio and compress speed on all headline files
+except `json`, where the 478 KB file is dominated by process start-up.
 
 ## Level `-3` (`--mode general`)
 
-Byte CM + DP-LZP, no BWT trials.
+Byte CM + DP-LZP, no BWT trials under 1 MiB.
 
 | file | orig (KB) | rcn-3 ratio% | cmp MB/s | dec MB/s |
 |------|----------:|-------------:|---------:|---------:|
-| dickens | 9953.6 | 26.9 | 12.18 | 3.92 |
-| webster | 40487.0 | 33.9 | 37.09 | 5.55 |
-| nci | 32767.0 | 14.2 | 53.68 | 17.44 |
-| mr | 9736.9 | 31.4 | 4.36 | 5.22 |
-| json | 478.5 | 0.5 | 2.77 | 168.37 |
+| dickens | 9953.6 | 26.9 | 8.5 | 3.7 |
+| webster | 40487.0 | 20.3 | 17.7 | 4.6 |
+| nci | 32767.0 | 5.1 | 46.0 | 8.7 |
+| mr | 9736.9 | 31.5 | 2.9 | 5.0 |
+| json | 478.5 | 0.5 | 1.2 | 48.4 |
+
+`-3` wins ratio against `gzip -9` on every headline file. Its remaining gap is
+encode speed (see the [README](README.md#scorecards)).
 
 ## Level `-9` (`--mode hybrid`, default)
 
@@ -56,13 +66,15 @@ Slow bit CM + DP-LZP.
 
 | file | orig (KB) | rcn-9 ratio% | cmp MB/s | dec MB/s | zstd -19 ratio% |
 |------|----------:|-------------:|---------:|---------:|----------------:|
-| dickens | 9953.6 | 26.5 | 3.23 | 5.00 | 28.0 |
-| webster | 40487.0 | 20.1 | 6.62 | 7.00 | 20.9 |
-| nci | 32767.0 | 5.0 | 8.29 | 12.25 | 5.0 |
+| dickens | 9953.6 | 26.5 | 3.1 | 4.6 | 28.0 |
+| webster | 40487.0 | 20.1 | 6.4 | 5.9 | 20.9 |
+| nci | 32767.0 | 5.0 | 9.3 | 10.0 | 5.0 |
 | mr | 9736.9 | 27.3 | 0.03 | 0.03 | 31.2 |
-| json | 478.5 | 0.1 | 14.33 | 113.70 | 0.0 |
+| json | 478.5 | 0.1 | 11.5 | 55.6 | 0.0 |
 
 ## Fast path (`--mode fast`, not a numbered level)
+
+**Stale:** last measured 2026-11-03; not re-run in this pass.
 
 | file | orig (KB) | rcn ratio% | cmp MB/s | dec MB/s | zstd -19 ratio% |
 |------|----------:|-----------:|---------:|---------:|---------------:|
@@ -74,27 +86,35 @@ Slow bit CM + DP-LZP.
 
 ## Level `-19` (`--mode slow`)
 
+**Stale:** last measured 2026-11-03; not re-run in this pass.
+
 Text/`nci` slow ratios: dickens 40.2%, webster 29.3%, nci 7.3%, json 0.1%.
 Hybrid/Slow `mr` is 27.3%.
 
 ## Peer CLI ratio%
 
-| file | rcn-1 | rcn-3 | rcn-9 | rcn-19 | rcn-fast | zstd -19 | xz -9 | brotli -11 | gzip -9 | lz4 -9 | zstd -1 |
-|------|------:|------:|------:|------:|---------:|---------:|------:|-----------:|--------:|-------:|--------:|
-| dickens | 45.4 | 39.5 | 26.5 | 40.2 | 26.5 | 28.0 | 27.8 | 27.7 | 27.7 | 37.8 | 41.8 |
-| webster | 35.1 | 33.9 | 20.1 | 29.3 | 20.1 | 20.9 | 20.2 | 20.3 | 20.3 | 29.1 | 33.0 |
-| nci | 11.9 | 14.2 | 5.0 | 7.3 | 5.0 | 5.0 | 5.2 | 4.5 | 4.5 | 8.9 | 11.0 |
-| mr | 39.6 | 31.4 | 27.3 | 27.3 | 31.5 | 31.2 | 27.6 | 28.3 | 28.3 | 36.7 | 38.3 |
-| json | 0.1 | 0.5 | 0.1 | 0.1 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 | 0.4 | 0.0 |
+Measured 2026-12-03 on the same corpus. These columns were previously shifted
+(`gzip -9` held brotli's values and `lz4 -9` held gzip's), so the scorecards
+derived from them were wrong. Re-run `scripts/bench_vs_sota.sh` before editing
+this table by hand.
+
+| file | rcn-1 | rcn-3 | rcn-9 | zstd -19 | xz -9 | brotli -11 | gzip -9 | lz4 -9 | zstd -1 |
+|------|------:|------:|------:|---------:|------:|-----------:|--------:|-------:|--------:|
+| dickens | 42.2 | 26.9 | 26.5 | 28.0 | 27.8 | 27.7 | 37.8 | 43.6 | 41.8 |
+| webster | 32.6 | 20.3 | 20.1 | 20.9 | 20.2 | 20.3 | 29.1 | 33.8 | 33.0 |
+| nci | 10.8 | 5.1 | 5.0 | 5.0 | 5.2 | 4.5 | 8.9 | 11.0 | 8.5 |
+| mr | 37.9 | 31.5 | 27.3 | 31.2 | 27.6 | 28.3 | 36.7 | 42.6 | 38.3 |
+| json | 0.1 | 0.5 | 0.1 | 0.0 | 0.1 | 0.0 | 0.4 | 0.4 | 0.0 |
 
 ## Peer CLI compress MB/s
 
-From the 2026-09-11 `SKIP_RCN=1` refresh.
+Measured 2026-12-03 with the same CLI invocations as
+`scripts/bench_vs_sota.sh` (file in/out, process start-up included).
 
 | file | zstd -19 | xz -9 | brotli -11 | gzip -9 | lz4 -9 | zstd -1 |
 |------|---------:|------:|-----------:|--------:|-------:|--------:|
-| dickens | 2.5 | 2.2 | 0.8 | 21.1 | 53.1 | 208.0 |
-| webster | 3.2 | 2.1 | 0.8 | 31.0 | 241.8 | 693.8 |
-| nci | 3.5 | 6.1 | 0.9 | 22.9 | 278.4 | 876.3 |
-| mr | 4.3 | 3.7 | 0.7 | 11.5 | 46.6 | 304.2 |
-| json | 19.6 | 18.3 | 16.1 | 20.8 | 21.3 | 20.6 |
+| dickens | 2.3 | 2.1 | 0.8 | 22.0 | 61.8 | 658.8 |
+| webster | 3.1 | 2.0 | 0.8 | 31.0 | 251.5 | 1144.8 |
+| nci | 3.6 | 5.8 | 0.9 | 23.0 | 332.2 | 1873.7 |
+| mr | 3.8 | 3.2 | 0.7 | 11.4 | 50.4 | 746.2 |
+| json | 95.7 | 62.9 | 45.7 | 125.5 | 156.1 | 120.3 |

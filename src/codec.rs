@@ -103,7 +103,7 @@ fn match_min_len(kind: crate::classify::BlockKind) -> usize {
         crate::classify::BlockKind::Text => 12,
         crate::classify::BlockKind::Binary
         | crate::classify::BlockKind::Exec
-        | crate::classify::BlockKind::Random => 12,  // lowered from 16 to 12 for more matches
+        | crate::classify::BlockKind::Random => 12, // lowered from 16 to 12 for more matches
     }
 }
 
@@ -218,7 +218,11 @@ fn method_for_pipeline(pipeline: bwt::BwtPipeline, mode: CodecMode) -> u8 {
         (CodecMode::Slow, bwt::BwtPipeline::XwrtBwtMtfRle) => METHOD_XWRT_BWT_MTF_RLE,
         (CodecMode::Slow, bwt::BwtPipeline::CsvSplit) => METHOD_CSV_SPLIT,
         (CodecMode::Slow, bwt::BwtPipeline::XmlSplit) => METHOD_XML_SPLIT,
-        (CodecMode::Fast, bwt::BwtPipeline::RawCm) => METHOD_BYTE_CM,
+        // Raw byte CM on Text is shallow and history-free. It must not use
+        // METHOD_BYTE_CM: the decoder treats that byte as the deep Binary/Exec
+        // stack *with* cross-block match history, so the two sides diverged
+        // whenever a Text block's BWT trial fell back to raw CM.
+        (CodecMode::Fast, bwt::BwtPipeline::RawCm) => METHOD_BYTE_TEXT,
         (CodecMode::Fast, bwt::BwtPipeline::BwtMtfRle) => METHOD_BYTE_BWT_MTF_RLE,
         (CodecMode::Fast, bwt::BwtPipeline::LzpBwtMtf) => METHOD_BYTE_LZP_BWT_MTF,
         (CodecMode::Fast, bwt::BwtPipeline::JsonSplit) => METHOD_BYTE_JSON_SPLIT,
@@ -340,7 +344,13 @@ pub fn compress_level(buf: &[u8], level: crate::level::Level) -> Result<Vec<u8>>
 
 pub fn compress_with<F>(buf: &[u8], build_stack: &mut F) -> Result<Vec<u8>>
 where
-    F: FnMut(crate::classify::BlockKind) -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>),
+    F: FnMut(
+        crate::classify::BlockKind,
+    ) -> (
+        Vec<crate::model::stack_enum::StackModel>,
+        MixerBank,
+        Option<usize>,
+    ),
 {
     Ok(compress_impl(buf, CodecMode::Slow, build_stack)?.0)
 }
@@ -398,7 +408,13 @@ fn compress_impl<F>(
     build_stack: &mut F,
 ) -> Result<(Vec<u8>, Vec<BlockDiag>)>
 where
-    F: FnMut(crate::classify::BlockKind) -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>),
+    F: FnMut(
+        crate::classify::BlockKind,
+    ) -> (
+        Vec<crate::model::stack_enum::StackModel>,
+        MixerBank,
+        Option<usize>,
+    ),
 {
     let encoded = encode_members(&[buf], mode, build_stack)?;
     Ok(assemble_container(encoded, VERSION, &[]))
@@ -410,7 +426,13 @@ fn compress_archive_impl<F>(
     build_stack: &mut F,
 ) -> Result<(Vec<u8>, Vec<BlockDiag>)>
 where
-    F: FnMut(crate::classify::BlockKind) -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>),
+    F: FnMut(
+        crate::classify::BlockKind,
+    ) -> (
+        Vec<crate::model::stack_enum::StackModel>,
+        MixerBank,
+        Option<usize>,
+    ),
 {
     let bufs: Vec<&[u8]> = members.iter().map(|(_, b)| *b).collect();
     let encoded = encode_members(&bufs, mode, build_stack)?;
@@ -464,22 +486,29 @@ fn assemble_container(
     (out, encoded.diags)
 }
 
-fn encode_members<F>(
-    bufs: &[&[u8]],
-    mode: CodecMode,
-    build_stack: &mut F,
-) -> Result<EncodedArchive>
+fn encode_members<F>(bufs: &[&[u8]], mode: CodecMode, build_stack: &mut F) -> Result<EncodedArchive>
 where
-    F: FnMut(crate::classify::BlockKind) -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>),
+    F: FnMut(
+        crate::classify::BlockKind,
+    ) -> (
+        Vec<crate::model::stack_enum::StackModel>,
+        MixerBank,
+        Option<usize>,
+    ),
 {
     use rayon::prelude::*;
 
     // Phase 1: classify each member independently (do not concatenate first).
+    // Classification only needs order-0 statistics. Sampling a bounded prefix
+    // keeps segmentation O(n) instead of rescanning every remaining byte for
+    // every block (which was quadratic on multi-hundred-MB inputs).
+    const CLASSIFY_SAMPLE: usize = 64 * 1024;
     let mut segments: Vec<(usize, usize, usize, crate::classify::BlockKind)> = Vec::new();
     for (mi, buf) in bufs.iter().enumerate() {
         let mut offset = 0usize;
         while offset < buf.len() {
-            let kind = crate::classify::classify(&buf[offset..]);
+            let sample_end = (offset + CLASSIFY_SAMPLE).min(buf.len());
+            let kind = crate::classify::classify(&buf[offset..sample_end]);
             let block_size = block_size_for_kind(kind, offset, buf.len(), mode);
             let end = (offset + block_size).min(buf.len());
             segments.push((mi, offset, end, kind));
@@ -528,20 +557,28 @@ where
         .map(|(i, _)| i)
         .collect();
 
-    if parallel_idxs.len() >= 2 {
+    if mode == CodecMode::Wire && !parallel_idxs.is_empty() {
+        // Wire blocks are independent. Reuse per-worker tables instead of
+        // allocating and zeroing 2 MiB of hash state per block.
+        let parallel_out: Vec<(usize, (Vec<u8>, u8, usize))> = parallel_idxs
+            .par_iter()
+            .map_init(crate::wire::WireScratch::new, |scratch, &i| {
+                let (mi, start, end, _) = segments[i];
+                (i, encode_block_wire_scratch(&bufs[mi][start..end], scratch))
+            })
+            .collect();
+        for (i, r) in parallel_out {
+            encoded[i] = Some(r);
+        }
+    } else if parallel_idxs.len() >= 2 {
         let dict_ref = global_dict.as_ref();
         let parallel_out: Vec<(usize, (Vec<u8>, u8, usize))> = parallel_idxs
             .par_iter()
             .map(|&i| {
                 let (mi, start, end, kind) = segments[i];
                 let mut hist = Vec::new();
-                let r = encode_block_fastish(
-                    mode,
-                    &bufs[mi][start..end],
-                    kind,
-                    dict_ref,
-                    &mut hist,
-                );
+                let r =
+                    encode_block_fastish(mode, &bufs[mi][start..end], kind, dict_ref, &mut hist);
                 (i, r)
             })
             .collect();
@@ -674,10 +711,18 @@ fn encode_block_fastish(
 
 /// Level `-1`: hash-chain LZ. Copy when the wire payload does not shrink.
 fn encode_block_wire(block_data: &[u8]) -> (Vec<u8>, u8, usize) {
+    let mut scratch = crate::wire::WireScratch::new();
+    encode_block_wire_scratch(block_data, &mut scratch)
+}
+
+fn encode_block_wire_scratch(
+    block_data: &[u8],
+    scratch: &mut crate::wire::WireScratch,
+) -> (Vec<u8>, u8, usize) {
     if block_data.is_empty() {
         return (Vec::new(), METHOD_COPY, 0);
     }
-    let comp = crate::wire::compress(block_data);
+    let comp = crate::wire::compress_with(block_data, scratch);
     if comp.len() >= block_data.len() {
         (block_data.to_vec(), METHOD_COPY, block_data.len())
     } else {
@@ -865,7 +910,9 @@ fn block_size_for_kind(
     mode: CodecMode,
 ) -> usize {
     if mode == CodecMode::Wire {
-        return (4 * 1024 * 1024).min(total.saturating_sub(offset)).max(1);
+        // 1 MiB: the wire window is 64 KiB, so larger blocks only add hash
+        // state to zero and reduce parallel granularity.
+        return (1024 * 1024).min(total.saturating_sub(offset)).max(1);
     }
     match kind {
         crate::classify::BlockKind::Text => {
@@ -897,7 +944,11 @@ pub const fn method_for_kind(kind: crate::classify::BlockKind) -> u8 {
 #[must_use]
 pub fn build_stack_for_kind(
     kind: crate::classify::BlockKind,
-) -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>) {
+) -> (
+    Vec<crate::model::stack_enum::StackModel>,
+    MixerBank,
+    Option<usize>,
+) {
     match kind {
         // Random: copy, no models needed (encoder won't call compress_block).
         crate::classify::BlockKind::Random => {
@@ -964,7 +1015,11 @@ pub fn build_stack_for_kind(
 
 /// Legacy alias kept for benchmark tooling (`src/stacks.rs`).
 #[must_use]
-pub fn build_full_stack() -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>) {
+pub fn build_full_stack() -> (
+    Vec<crate::model::stack_enum::StackModel>,
+    MixerBank,
+    Option<usize>,
+) {
     build_stack_for_kind(crate::classify::BlockKind::Binary)
 }
 
@@ -1471,7 +1526,11 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>> {
             "multi-member archive; use decompress_archive".into(),
         ));
     }
-    Ok(members.into_iter().next().map(|(_, b)| b).unwrap_or_default())
+    Ok(members
+        .into_iter()
+        .next()
+        .map(|(_, b)| b)
+        .unwrap_or_default())
 }
 
 /// Decompress a v1 stream or v2 archive into named members.
@@ -1492,7 +1551,13 @@ pub fn decompress_archive(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
 /// garbage and the CRC check will fail.
 pub fn decompress_with<F>(data: &[u8], build_stack: &mut F) -> Result<Vec<u8>>
 where
-    F: FnMut(crate::classify::BlockKind) -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>),
+    F: FnMut(
+        crate::classify::BlockKind,
+    ) -> (
+        Vec<crate::model::stack_enum::StackModel>,
+        MixerBank,
+        Option<usize>,
+    ),
 {
     let members = decompress_impl(data, build_stack)?;
     if members.len() > 1 {
@@ -1500,7 +1565,11 @@ where
             "multi-member archive; use decompress_archive".into(),
         ));
     }
-    Ok(members.into_iter().next().map(|(_, b)| b).unwrap_or_default())
+    Ok(members
+        .into_iter()
+        .next()
+        .map(|(_, b)| b)
+        .unwrap_or_default())
 }
 
 fn member_index_for_block(members: &[Member], bi: usize) -> Option<usize> {
@@ -1548,7 +1617,13 @@ fn split_archive_output(
 
 fn decompress_impl<F>(data: &[u8], build_stack: &mut F) -> Result<Vec<(String, Vec<u8>)>>
 where
-    F: FnMut(crate::classify::BlockKind) -> (Vec<crate::model::stack_enum::StackModel>, MixerBank, Option<usize>),
+    F: FnMut(
+        crate::classify::BlockKind,
+    ) -> (
+        Vec<crate::model::stack_enum::StackModel>,
+        MixerBank,
+        Option<usize>,
+    ),
 {
     use std::io::Cursor;
     let mut cur = Cursor::new(data);
@@ -1653,10 +1728,7 @@ where
                 | METHOD_BYTE_XML_SPLIT
                 | METHOD_BYTE_EXEC_E8E9
         ) {
-            let use_hist = matches!(
-                entry.method,
-                METHOD_BYTE_CM | METHOD_BYTE_EXEC_E8E9
-            );
+            let use_hist = matches!(entry.method, METHOD_BYTE_CM | METHOD_BYTE_EXEC_E8E9);
             let deep = use_hist; // W2: deep models on Binary/Exec Fast only
             let hist = if use_hist { match_hist.as_slice() } else { &[] };
             let decoded = crate::bytecodec::decompress_block_with_matches(
@@ -1963,7 +2035,8 @@ mod tests {
 
     #[test]
     fn compress_mode_fast_json_round_trips() {
-        let json = b"{\"name\":\"rcn\",\"level\":3,\"models\":[\"order0\",\"order1\"],\"ratio\":0.42}\n";
+        let json =
+            b"{\"name\":\"rcn\",\"level\":3,\"models\":[\"order0\",\"order1\"],\"ratio\":0.42}\n";
         let original: Vec<u8> = std::iter::repeat(json.as_ref())
             .take(4000)
             .flatten()
@@ -2108,12 +2181,9 @@ mod tests {
         // Locate first BlockEntry CRC (after magic+header+optional global dict).
         let mut cur = std::io::Cursor::new(comp.as_slice());
         let header = crate::container::Header::read(&mut cur).expect("header");
-        let (_, dict_end) = crate::container::read_global_dict(
-            &comp,
-            cur.position() as usize,
-            header.flags,
-        )
-        .expect("dict");
+        let (_, dict_end) =
+            crate::container::read_global_dict(&comp, cur.position() as usize, header.flags)
+                .expect("dict");
         // BlockEntry: comp_len(4)+orig_len(4)+method(1)+crc32(4); CRC starts at +9.
         let crc_off = dict_end + 9;
         comp[crc_off] ^= 0xFF;
@@ -2213,5 +2283,35 @@ mod tests {
     fn compress_archive_rejects_dotdot_name() {
         let err = compress_archive(&[("../x", b"data".as_slice())], CodecMode::Wire).unwrap_err();
         assert!(matches!(err, RcnError::InvalidContainer(_)));
+    }
+
+    #[test]
+    fn text_raw_cm_uses_the_text_method() {
+        // The byte decoder treats METHOD_BYTE_CM as the deep Binary/Exec stack
+        // with cross-block match history. A Text block whose BWT trial falls
+        // back to raw byte CM must use the shallow Text method instead, or the
+        // two sides diverge.
+        assert_eq!(
+            method_for_pipeline(bwt::BwtPipeline::RawCm, CodecMode::Fast),
+            METHOD_BYTE_TEXT
+        );
+        assert_eq!(
+            kind_for_method(METHOD_BYTE_TEXT).expect("known method"),
+            crate::classify::BlockKind::Text
+        );
+        assert_ne!(METHOD_BYTE_TEXT, METHOD_BYTE_CM);
+    }
+
+    #[test]
+    fn text_block_falling_back_to_raw_cm_round_trips() {
+        // Mixed text/noise forces a Text classification whose BWT trial can
+        // lose, which is exactly the path that used to write METHOD_BYTE_CM.
+        let mut input = Vec::new();
+        for i in 0..6000u32 {
+            input.extend_from_slice(format!("the quick brown fox {i}\n").as_bytes());
+        }
+        let comp = compress(&input).expect("compress");
+        let back = decompress(&comp).expect("decompress");
+        assert_eq!(back, input);
     }
 }
