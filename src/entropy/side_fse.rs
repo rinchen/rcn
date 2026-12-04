@@ -5,7 +5,9 @@
 //! packed varint blob. The outer codec stores a flag so we can fall back to
 //! raw bytes when entropy coding does not shrink the payload.
 
-use crate::entropy::byterans::{RansByteDecoder, RansByteEncoder, BYTE_SCALE};
+use crate::entropy::byterans::{
+    RansByteDecoder, RansByteEncoder, RansDecTable, RansEncTable, BYTE_SCALE,
+};
 
 /// Side-stream stored as raw varint bytes.
 pub const FLAG_RAW: u8 = 0;
@@ -22,9 +24,10 @@ fn compress_order0(data: &[u8]) -> Vec<u8> {
         counts[usize::from(b)] += 1;
     }
     let freqs = normalize_freqs(&counts);
+    let table = RansEncTable::new(&freqs);
     let mut enc = RansByteEncoder::new();
     for &b in data {
-        enc.encode_symbol(b, freqs);
+        enc.encode_symbol_t(b, &table);
     }
     let stream = enc.finish();
 
@@ -50,8 +53,7 @@ fn decompress_order0(payload: &[u8]) -> Result<Vec<u8>, ()> {
     if payload.len() < 4 + 32 {
         return Err(());
     }
-    let orig_len =
-        u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]) as usize;
+    let orig_len = u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]) as usize;
     let bitmap = &payload[4..36];
     let mut freqs = [0u16; 256];
     let mut pos = 36usize;
@@ -65,10 +67,11 @@ fn decompress_order0(payload: &[u8]) -> Result<Vec<u8>, ()> {
         }
     }
     let stream = &payload[pos..];
+    let table = RansDecTable::new(&freqs);
     let mut dec = RansByteDecoder::new(stream)?;
     let mut out = Vec::with_capacity(orig_len);
     for _ in 0..orig_len {
-        out.push(dec.decode_symbol(&freqs));
+        out.push(dec.decode_symbol_t(&table));
     }
     Ok(out)
 }
@@ -194,7 +197,10 @@ mod tests {
         let (flag, payload) = pack_side_stream(&[]);
         assert_eq!(flag, FLAG_RAW);
         assert!(payload.is_empty());
-        assert_eq!(unpack_side_stream(flag, &payload).unwrap(), Vec::<u8>::new());
+        assert_eq!(
+            unpack_side_stream(flag, &payload).unwrap(),
+            Vec::<u8>::new()
+        );
     }
 
     #[test]

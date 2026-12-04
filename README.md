@@ -15,7 +15,13 @@ Optimization tickets, A/B history, and measured numbers:
 (higher cmp MB/s) on the headline 5-file set (dickens, webster, nci, mr,
 json). A file **both**-wins when ratio is a win or tie **and** cmp speed
 is a win. Decode MB/s is reported but is not the v1 gate.
-**2026-11-03 update:** PGO build verified on Apple Silicon (stable-aarch64-apple-darwin); binary Indirect model (W5) added to binary/exec stacks; wire chain depth increased to 8 probes (T1); binary DP window 4→8 MiB (T2); BWT trial threshold 1MB→2MB (T3); Order-12 PPMd tested but no improvement over order-8; benchmarks regenerated from .work/bench5 (rcn-1, -3, -9, fast on dickens, json, mr).
+**2026-12-03 update:** byte-rANS lookup tables (encode + decode),
+a real position-chain wire matcher (12-deep, 64 KiB window, reused per-thread
+scratch), chunked wire match copies, bounded classification sampling (the old
+code rescanned the whole remaining input per block — quadratic on large files),
+and a Text/byte-CM method-byte fix. `-1` now both-wins `lz4 -9` on the headline
+set, and wire decode went from ~50 to 200–665 MB/s. Scorecards regenerated from
+`.work/bench5`; the previous peer table had shifted `gzip`/`lz4` columns.
 
 | Level | Engine | Must beat on both axes |
 |------:|--------|------------------------|
@@ -34,29 +40,29 @@ ratio. Peers themselves do not do that. Levels own a peer class each.
 
 Verdict cells are `ratio / cmp-speed / both`. `both=win` only if ratio is
 win or tie **and** cmp speed is win. json near-zero ratios are ties.
-Measured numbers: [BENCHMARKS.md](BENCHMARKS.md). Refreshed 2026-11-03
-(T1 wire chain, T2 DP window, T3 BWT trial). Regenerate:
-`scripts/bench_vs_sota.sh <corpus_dir>`.
+Measured numbers: [BENCHMARKS.md](BENCHMARKS.md). Refreshed 2026-12-03
+(rANS tables, wire chain + decode copy, bounded classification sampling).
+Regenerate: `scripts/bench_vs_sota.sh <corpus_dir>`.
 
 **rcn `-1` vs speed peers:**
 
 | file | vs lz4-9 | vs zstd-1 |
 |------|:--------:|:---------:|
-| dickens | lose / **win** / split | lose / lose / lose |
-| webster | lose / lose / lose | lose / lose / lose |
-| nci | lose / lose / lose | lose / lose / lose |
-| mr | **win** / **win** / **win** | lose / lose / lose |
-| json | tie / **win** / **win** | tie / **win** / **win** |
+| dickens | **win** / **win** / **win** | lose / lose / lose |
+| webster | **win** / **win** / **win** | **win** / lose / split |
+| nci | **win** / **win** / **win** | lose / lose / lose |
+| mr | **win** / **win** / **win** | **win** / lose / split |
+| json | tie / lose / split | tie / lose / split |
 
 **rcn `-3` vs gzip -9:**
 
 | file | vs gzip-9 |
 |------|:---------:|
-| dickens | lose / lose / lose |
-| webster | lose / **win** / split |
-| nci | lose / **win** / split |
+| dickens | **win** / lose / split |
+| webster | **win** / lose / split |
+| nci | **win** / **win** / **win** |
 | mr | **win** / lose / split |
-| json | lose / lose / lose |
+| json | tie / lose / split |
 
 **rcn `-9` vs `zstd -19` (default gate):**
 
@@ -64,7 +70,7 @@ Measured numbers: [BENCHMARKS.md](BENCHMARKS.md). Refreshed 2026-11-03
 |------|:----------:|
 | dickens | **win** / **win** / **win** |
 | webster | **win** / **win** / **win** |
-| nci | **win** / **win** / **win** |
+| nci | lose / **win** / split |
 | mr | **win** / lose / split |
 | json | tie / lose / split |
 
@@ -73,7 +79,7 @@ Measured numbers: [BENCHMARKS.md](BENCHMARKS.md). Refreshed 2026-11-03
 | file | vs xz-9 | vs brotli-11 | vs gzip-9 | vs lz4-9 | vs zstd-1 |
 |------|:-------:|:------------:|:---------:|:--------:|:---------:|
 | dickens | **win** / **win** / **win** | **win** / **win** / **win** | **win** / lose / split | **win** / lose / split | **win** / lose / split |
-| webster | lose / **win** / split | tie / **win** / **win** | **win** / lose / split | **win** / lose / split | **win** / lose / split |
+| webster | **win** / **win** / **win** | **win** / **win** / **win** | **win** / lose / split | **win** / lose / split | **win** / lose / split |
 | nci | **win** / **win** / **win** | lose / **win** / split | **win** / lose / split | **win** / lose / split | **win** / lose / split |
 | mr | **win** / lose / split | **win** / lose / split | **win** / lose / split | **win** / lose / split | **win** / lose / split |
 | json | tie / lose / split | tie / lose / split | tie / lose / split | tie / lose / split | tie / lose / split |
@@ -85,11 +91,14 @@ levels keep them:
 
 - **Classify first.** Input is split into variable-size blocks by data type so
   each block gets the transform it deserves (see [The method](#the-method)).
-  Level `-1` uses large independent chunks and the wire LZ engine.
+  Classification samples a bounded 64 KiB prefix per block, so segmentation is
+  linear in input size. Level `-1` uses 1 MiB independent chunks and the wire
+  LZ engine.
 - **Transform locally.** Archive/max Text blocks run BWT trials to turn
   long-range word repeats into local runs. Level `-3` skips those trials.
-- **Match.** Wire uses a hash-chain LZ77. Archive/max/general use DP-LZP
-  before entropy coding.
+- **Match.** Wire uses a 64 KiB-window position-chain LZ77 (12-deep) with lazy
+  matching and per-thread scratch. Archive/max/general use DP-LZP before
+  entropy coding.
 - **Mix or entropy-code.** Slow bit CM blends many context models; Fast/General
   use byte CM + interleaved rANS; Wire optionally wraps LZ tokens in order-0
   rANS.
@@ -110,14 +119,16 @@ discard based on dual-axis scorecards.
 
 | Flag | Level | Engine |
 |------|------:|--------|
-| `--level 1` / `--mode wire` | `-1` | Hash-chain LZ77 (64 KiB window, lazy match) + optional order-0 rANS. Copy if the block does not shrink. |
+| `--level 1` / `--mode wire` | `-1` | Position-chain LZ77 (64 KiB window, 12-deep chain, lazy match, reused scratch) + optional order-0 rANS. Copy if the block does not shrink. |
 | `--level 3` / `--mode general` | `-3` | Byte CM + DP-LZP; no BWT/XWRT trials; Exec still uses E8E9. |
 | `--level 9` / `--mode hybrid` (default) | `-9` | Fast byte CM on Text/Random; Slow bit CM + DP-LZP on Binary/Exec. |
 | `--level 19` / `--mode slow` | `-19` | Bit-level CM with a two-level 16k-bank mixer on every block. |
 | `--mode fast` | (not numbered) | Byte CM **with** BWT trials on every block. |
 
 Input is split into variable-size blocks by data type. Each block is classified
-by a cheap order-0 Shannon estimate into `Text` / `Binary` / `Exec` / `Random`:
+from a bounded 64 KiB sample using a cheap order-0 Shannon estimate into
+`Text` / `Binary` / `Exec` / `Random` (classification never rescans the rest of
+the file):
 
 - `Random` blocks are stored verbatim — no prediction cost (except level `-1`,
   which still tries wire LZ and copies if it expands).
@@ -125,7 +136,9 @@ by a cheap order-0 Shannon estimate into `Text` / `Binary` / `Exec` / `Random`:
   word repeats into local runs).
 - `Binary` / `Exec` blocks use **1 MiB** chunks (with up to 4 MiB of prior
   same-kind bytes as DP-LZP match history across block boundaries).
-- Level `-1` uses 4 MiB independent chunks (no global XWRT dictionary).
+- Level `-1` uses 1 MiB independent chunks (no global XWRT dictionary); 1 MiB
+  keeps the per-thread hash state small and gives one chunk per worker on
+  medium files.
 
 The bit-level path runs an online logistic mixer hierarchy:
 

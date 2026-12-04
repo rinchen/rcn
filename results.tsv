@@ -11,3 +11,6 @@ ctable_unsafecell	ctable.rs: Cell->UnsafeCell for slot/get/update	26.5	3.11	4.22
 ppmd_see_precompute	ppmd_ssm.rs: precompute escape factors	26.5	2.9	3.8	revert	regression, division not the bottleneck
 bitencoder_packed	range.rs: pack bits, pre-allocate capacity	26.5	3.2	4.5	pass	eliminated tuple alloc, but no measurable speedup
 mixer_single_loop	mixer.rs: combine stretch+accumulate loops	26.5	~3.0	~3.8	pass	single-pass mix_acc, thermal throttling limits measurement
+wire_bundle_2026_12_03	position chain + rANS LUT + chunked copy + bounded classify sample	42.2	171.7	193.6	pass	dickens; baseline 45.2/81.5/51.6 (old 1.2.0 binary)
+text_raw_cm_method_fix	Text raw-CM fallback writes METHOD_BYTE_TEXT	26.5	3.1	4.6	pass	fixes CrcMismatch; -9 dickens row
+classify_bounded_sample	classify 64KiB prefix instead of whole remaining input	-	-	-	pass	134MB -1 single-thread 14.2s -> 1.1s; segmentation now O(n)
