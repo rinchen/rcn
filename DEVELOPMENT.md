@@ -216,8 +216,8 @@ that by ~13-18x, but a 4 MiB block is still ~30 s, so untrusted callers must
 enforce a wall-clock deadline. Long fuzz runs use `-timeout=10
 -ignore_timeouts=1`; the slow reproducer stays out of the seed corpus. A
 10-minute guarded soak completed **8,439 executions in 602 s with no crash**
-(timeouts were the known slow-decode class), followed by a 30-minute final
-smoke run. No longer soak is planned: the 24 h figure was the adoption-brief
+(timeouts were the known slow-decode class), and a 30-minute run was stopped
+early at 23:49 with no crash. No longer soak is planned: the 24 h figure was the adoption-brief
 gate, not part of the outcome-C decision. The target covers bounded decode
 only.
 
