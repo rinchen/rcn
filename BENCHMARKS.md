@@ -1,5 +1,31 @@
 # Rcn measured benches
 
+## 2026-12-12 status: full-Silesia and P2P measurements
+
+The Canterbury-only numbers below predate the full-Silesia and P2P-workload
+measurements and should not be read as general wins. Reference host: Apple
+M3 Pro, single-thread decode, repo-derived deterministic corpora.
+
+| corpus | rcn best | fair baseline | result |
+|---|---|---|---|
+| Silesia total (212 MB) | `-3` 29.39% | `xz -9e` 22.86% | +28.6% bytes |
+| `.pwb`-shaped bundles (55 MB) | `-3` 18.48% | `brotli -q11` whole bundle 14.29% | +29.4% bytes |
+| CRDT-like objects, 1-64 KiB | `-1` 46.39% | `zstd -19 -D` 28.02% | +65.5% bytes |
+
+Notes from the same pass:
+
+- `rcn -3` beats *per-file* `brotli -q11` by 11.7% on bundles, but a `.pwb` is
+  published as one cold artifact, so whole-bundle brotli is the fair baseline.
+- `-9` on binary/Exec blocks is effectively unusable (0.03 MB/s class), and
+  `-19` measured 0.025 MB/s on a 2.9 MB bundle with a worse ratio than `-3`.
+- Raw data, method, and caveats:
+  `spikes/results/2026-12-12-f3349b3/summary.md`.
+
+Two correctness fixes came out of the pass: an Exec->Binary match-history
+divergence that broke `-3` round-trips (`src/codec.rs`), and a byte-rANS
+overflow/infinite-renormalization on hostile input. `rcn bench` now aborts on a
+round-trip mismatch instead of silently dropping the file.
+
 Raw ratio and throughput numbers. Win/lose charts live in
 [README.md](README.md#scorecards).
 

@@ -8,6 +8,12 @@ Optimization tickets, A/B history, and measured numbers:
 [DEVELOPMENT.md](DEVELOPMENT.md) · [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md) ·
 [BENCHMARKS.md](BENCHMARKS.md).
 
+> **2026-12-12 status:** full-Silesia and P2P-workload measurements supersede
+> the 5-file scorecards below. rcn loses to `xz -9e` (+28.6% bytes),
+> whole-bundle `brotli -q11` (+29.4%), and `zstd -19 -D` (+65.5%). See
+> [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements).
+> The Canterbury-only "both axes" goal below is not a general claim.
+
 ## Goal
 
 **Primary success metric:** each numbered level beats its peer class on
