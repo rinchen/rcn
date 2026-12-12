@@ -26,6 +26,16 @@ which is not the baseline for a single-file artifact.
   A same-day fix (B20, persistent SSE/APM cascade) takes it to ~0.13 MB/s with
   ratio unchanged; see `slow-path-fix.md`.
 
+## Incompressible / media (S7)
+
+| mode | bytes in | bytes out | ratio | enc MB/s | dec MB/s |
+|---|---:|---:|---:|---:|---:|
+| `-1` (after B21) | 33,555,730 | 33,556,247 | 1.0000 | 5,242 | 17,360 |
+| `-3` | 33,555,730 | 33,563,203 | 1.0002 | 1,831 | 13,210 |
+
+`-1` initially measured 186 MB/s because it ran the matcher before falling back;
+B21 adds the classifier-aware COPY path. Both modes stay within 1.001 ratio.
+
 ## Files
 
 | file | content |
@@ -36,6 +46,7 @@ which is not the baseline for a single-file artifact.
 | `silesia-baselines.{json,txt}` | xz -9e / zstd -19 sums |
 | `s2-bundles.{json,md}` | bundles vs brotli/zstd |
 | `s4-small.{json,md}` | small objects vs zstd dictionary |
+| `incompressible-1.jsonl`, `incompressible-3.jsonl` | media / stored-frame path |
 | `determinism.txt` | thread-count byte-equality |
 
 ## Reproduce

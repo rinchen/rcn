@@ -571,8 +571,8 @@ where
             let parallel_out: Vec<(usize, (Vec<u8>, u8, usize))> = parallel_idxs
                 .par_iter()
                 .map_init(crate::wire::WireScratch::new, |scratch, &i| {
-                    let (mi, start, end, _) = segments[i];
-                    (i, encode_block_wire_scratch(&bufs[mi][start..end], scratch))
+                    let (mi, start, end, kind) = segments[i];
+                    (i, encode_block_wire_scratch(&bufs[mi][start..end], kind, scratch))
                 })
                 .collect();
             for (i, r) in parallel_out {
@@ -730,24 +730,33 @@ fn encode_block_fastish(
     match_hist: &mut Vec<u8>,
 ) -> (Vec<u8>, u8, usize) {
     match mode {
-        CodecMode::Wire => encode_block_wire(block_data),
+        CodecMode::Wire => encode_block_wire(block_data, kind),
         CodecMode::General => encode_block_general(block_data, kind, match_hist),
         _ => encode_block_fast(block_data, kind, global_dict, match_hist),
     }
 }
 
 /// Level `-1`: hash-chain LZ. Copy when the wire payload does not shrink.
-fn encode_block_wire(block_data: &[u8]) -> (Vec<u8>, u8, usize) {
+fn encode_block_wire(
+    block_data: &[u8],
+    kind: crate::classify::BlockKind,
+) -> (Vec<u8>, u8, usize) {
     let mut scratch = crate::wire::WireScratch::new();
-    encode_block_wire_scratch(block_data, &mut scratch)
+    encode_block_wire_scratch(block_data, kind, &mut scratch)
 }
 
 fn encode_block_wire_scratch(
     block_data: &[u8],
+    kind: crate::classify::BlockKind,
     scratch: &mut crate::wire::WireScratch,
 ) -> (Vec<u8>, u8, usize) {
     if block_data.is_empty() {
         return (Vec::new(), METHOD_COPY, 0);
+    }
+    // R7: incompressible blocks must not pay the LZ matcher. The classifier
+    // already probed the entropy; copy directly.
+    if kind == crate::classify::BlockKind::Random {
+        return (block_data.to_vec(), METHOD_COPY, block_data.len());
     }
     let comp = crate::wire::compress_with(block_data, scratch);
     if comp.len() >= block_data.len() {
@@ -2460,6 +2469,22 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0], ("a.txt".to_string(), a));
         assert_eq!(out[1], ("b.txt".to_string(), b));
+    }
+
+    #[test]
+    fn wire_copies_random_blocks_without_matching() {
+        let mut data = vec![0u8; 256 * 1024];
+        let mut x = 0x1234_5678u32;
+        for b in &mut data {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            *b = x as u8;
+        }
+        let (comp, diags) = compress_mode_diag(&data, CodecMode::Wire).expect("compress");
+        assert!(diags.iter().all(|d| d.method == METHOD_COPY));
+        assert!(comp.len() <= data.len() + 128, "COPY must be near-free");
+        assert_eq!(decompress(&comp).expect("decompress"), data);
     }
 
     #[test]

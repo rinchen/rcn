@@ -27,6 +27,9 @@ Notes from the same pass:
 - Memory (whole-file, Silesia): decode peak `-1` 65.6 MB, `-3` 105 MB; `-3`
   encode peak 891 MB with 12 rayon workers. The 32 MiB ceiling is a
   per-frame/range bound, not a whole-artifact one.
+- Incompressible media (33.5 MB): `-1` copies at **5.2 GB/s** (was 0.19 GB/s
+  because it ran the matcher before falling back), ratio 1.0000; `-3` 1.8 GB/s,
+  1.0002. R7's >=2 GB/s stored-frame target is met by `-1`.
 - Raw data, method, and caveats:
   `spikes/results/2026-12-12-f3349b3/summary.md`.
 
