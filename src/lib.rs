@@ -11,6 +11,13 @@
     clippy::suboptimal_flops
 )]
 
+/// Codec behaviour version (crate semver), not the container layout version.
+///
+/// Hosts should record this in a signed manifest as `codec_version`. A 1.4
+/// decoder reads 1.0-1.3 files; 1.3 decoders fail closed on 1.4 bit-model
+/// blocks (container flag bit 1).
+pub const CODEC_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod bwt;
 pub mod bytecodec;
 pub mod classify;

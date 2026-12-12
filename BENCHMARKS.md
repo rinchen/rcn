@@ -1,6 +1,6 @@
 # Rcn measured benches
 
-## 2026-12-12 status: full-Silesia and P2P measurements
+## 2026-12-12 status: full-Silesia and P2P measurements (rcn 1.4.0)
 
 The Canterbury-only numbers below predate the full-Silesia and P2P-workload
 measurements and should not be read as general wins. Reference host: Apple
@@ -30,16 +30,28 @@ Notes from the same pass:
 - Incompressible media (33.5 MB): `-1` copies at **5.2 GB/s** (was 0.19 GB/s
   because it ran the matcher before falling back), ratio 1.0000; `-3` 1.8 GB/s,
   1.0002. R7's >=2 GB/s stored-frame target is met by `-1`.
+- Codec version: **1.4.0** (`CODEC_VERSION`). Container layout is still v1/v2;
+  1.4 bit-model blocks set flag bit 1 (persistent cascade) and are rejected by
+  1.3 decoders (CRC), while 1.4 reads 1.0-1.3 files.
 - Raw data, method, and caveats:
-  `spikes/results/2026-12-12-f3349b3/summary.md`.
+  `spikes/results/2026-12-12-aa64042/summary.md` (reproduced by
+  `spikes/run_all.sh`); earlier hand-run: `2026-12-12-f3349b3/`.
 
-Two correctness fixes came out of the pass: an Exec->Binary match-history
-divergence that broke `-3` round-trips (`src/codec.rs`), and a byte-rANS
-overflow/infinite-renormalization on hostile input. `rcn bench` now aborts on a
+Changes that came out of the pass: an Exec->Binary match-history divergence
+that broke `-3` round-trips; a byte-rANS overflow/infinite-renormalization and
+two allocation/slicing bugs on hostile input; the 1.4 persistent-cascade fix
+(`-19` 0.0098 -> 0.13 MB/s, RCN1 legacy path preserved); and the R7 Random
+fast path (`-1` 0.19 -> 5.2 GB/s on media). `rcn bench` now aborts on a
 round-trip mismatch instead of silently dropping the file.
 
+## Historical: 1.3.0, 5-file Canterbury set (2026-12-03)
+
+> Everything below this line is kept for continuity. It predates the 1.4.0
+> fixes and the full-Silesia/P2P measurements above; do not treat it as the
+> current scorecard.
+
 Raw ratio and throughput numbers. Win/lose charts live in
-[README.md](README.md#scorecards).
+[README.md](README.md#historical-scorecards-2026-12-03-130).
 
 Host: release `rcn` 1.3.0 (HEAD `perf/wire-rans-benches`), macOS,
 Apple Silicon (ARM64, NEON `walk_dist`), 2026-12-03, `.work/bench5/`.
@@ -110,6 +122,9 @@ Slow bit CM + DP-LZP.
 | mr | 9736.9 | 27.3 | 0.03 | 0.03 | 31.2 |
 | json | 478.5 | 0.1 | 11.5 | 55.6 | 0.0 |
 
+The `mr` speed (0.03 MB/s) predates the 1.4 persistent-cascade fix; B20 brings
+that path to ~0.3 MB/s. Ratio is unchanged.
+
 ## Fast path (`--mode fast`, not a numbered level)
 
 **Stale:** last measured 2026-11-03; not re-run in this pass.
@@ -124,14 +139,14 @@ Slow bit CM + DP-LZP.
 
 ## Level `-19` (`--mode slow`)
 
-**Stale:** last measured 2026-11-03; not re-run in this pass.
+Not competitive; see the 2026-12-12 status. After the 1.4 persistent-cascade
+fix it measures ~0.13 MB/s and 51.0% on a 1 MiB `dickens` slice (was
+0.0098 MB/s), versus `-9` at 4.0 MB/s / 40.1%. Do not publish it as the
+max-ratio mode.
 
-Text/`nci` slow ratios: dickens 40.2%, webster 29.3%, nci 7.3%, json 0.1%.
-Hybrid/Slow `mr` is 27.3%.
+## Historical peer CLI ratio% (2026-12-03)
 
-## Peer CLI ratio%
-
-Measured 2026-12-03 on the same corpus. These columns were previously shifted
+Measured on the v1.3 Canterbury run. These columns were previously shifted
 (`gzip -9` held brotli's values and `lz4 -9` held gzip's), so the scorecards
 derived from them were wrong. Re-run `scripts/bench_vs_sota.sh` before editing
 this table by hand.
@@ -144,9 +159,9 @@ this table by hand.
 | mr | 37.9 | 31.5 | 27.3 | 31.2 | 27.6 | 28.3 | 36.7 | 42.6 | 38.3 |
 | json | 0.1 | 0.5 | 0.1 | 0.0 | 0.1 | 0.0 | 0.4 | 0.4 | 0.0 |
 
-## Peer CLI compress MB/s
+## Historical peer CLI compress MB/s (2026-12-03)
 
-Measured 2026-12-03 with the same CLI invocations as
+Measured with the same CLI invocations as
 `scripts/bench_vs_sota.sh` (file in/out, process start-up included).
 
 | file | zstd -19 | xz -9 | brotli -11 | gzip -9 | lz4 -9 | zstd -1 |

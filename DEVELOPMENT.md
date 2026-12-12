@@ -140,6 +140,13 @@ The only win is against *per-file* brotli on bundles (−11.7%), which is not th
 baseline for a single-file artifact. `-19` is unusable: 0.0098 MB/s and 51.0%
 on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
 
+### Versioning
+
+Crate **1.4.0** (`CODEC_VERSION`). Container layout stays v1/v2; 1.4 bit-model
+containers set flag bit 1 (persistent cascade). 1.4 decoders read 1.0-1.3
+files; 1.3 decoders fail closed on 1.4 bit-model files. The new error variants
+and `decompress_bounded` are part of this release.
+
 ### Bugs fixed
 
 | id | where | bug | fix |
@@ -207,6 +214,13 @@ enforce a wall-clock deadline. Long fuzz runs use `-timeout=10
 ---
 
 ## 2026-12-03 correctness + wire/entropy pass
+
+### Versioning
+
+Crate **1.4.0** (`CODEC_VERSION`). Container layout stays v1/v2; 1.4 bit-model
+containers set flag bit 1 (persistent cascade). 1.4 decoders read 1.0-1.3
+files; 1.3 decoders fail closed on 1.4 bit-model files. The new error variants
+and `decompress_bounded` are part of this release.
 
 ### Bugs fixed
 

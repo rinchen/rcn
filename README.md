@@ -8,15 +8,20 @@ Optimization tickets, A/B history, and measured numbers:
 [DEVELOPMENT.md](DEVELOPMENT.md) · [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md) ·
 [BENCHMARKS.md](BENCHMARKS.md).
 
-> **2026-12-12 status:** full-Silesia and P2P-workload measurements supersede
-> the 5-file scorecards below. rcn loses to `xz -9e` (+28.6% bytes),
-> whole-bundle `brotli -q11` (+29.4%), and `zstd -19 -D` (+65.5%). See
-> [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements).
-> The Canterbury-only "both axes" goal below is not a general claim.
-> `-19` is not usable (0.0098 MB/s on a 1 MiB text slice); `-3` is the only
-> viable ratio mode.
+> **Current status (rcn 1.4.0, 2026-12-12):** full-Silesia and P2P-workload
+> measurements supersede the 5-file scorecards below. rcn loses to `xz -9e`
+> (+28.6% bytes on Silesia), whole-bundle `brotli -q11` (+29.4%), and
+> `zstd -19 -D` (+65.5%). Do not adopt it for P2P storage/bundle compression;
+> keep zstd/brotli. `-19` is experimental and slower *and* larger than `-3`/`-9`
+> (0.13 MB/s, 51.0% on a 1 MiB text slice after the 1.4 persistent-cascade fix).
+> The Goal and Scorecards sections below are **historical 1.3.0 Canterbury
+> measurements**, kept for continuity. See
+> [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements)
+> and `spikes/results/2026-12-12-aa64042/summary.md`.
 
-## Goal
+## Historical goal (1.3.0, Canterbury 5-file set)
+
+> Superseded by the 2026-12-12 status above; kept as the v1.3 design record.
 
 **Primary success metric:** each numbered level beats its peer class on
 **both** compression ratio (lower `ratio%`) **and** compress throughput
@@ -36,7 +41,7 @@ set, and wire decode went from ~50 to 200–665 MB/s. Scorecards regenerated fro
 | `-1` | Wire: hash-chain LZ + optional order-0 rANS | `lz4 -9`, `zstd -1` |
 | `-3` | General: byte CM + DP-LZP, no BWT trials | `gzip -9` |
 | `-9` | Archive (default): hybrid Fast Text + Slow Binary | `zstd -19` (stretch: xz, brotli) |
-| `-19` | Max: Slow bit CM on every block | xz / brotli (ratio stretch) |
+| `-19` | Experimental: Slow bit CM on every block | none; measured worse than `-3`/`-9` |
 
 CLI aliases: `--level 1` / `-1`, `3` / `-3`, `9` / `-9`, `19` / `-19`.
 `--mode hybrid|slow|fast|wire|general` remains. Default is **`-9` / hybrid**.
@@ -44,7 +49,10 @@ CLI aliases: `--level 1` / `-1`, `3` / `-3`, `9` / `-9`, `19` / `-19`.
 One setting cannot beat `lz4`/`zstd -1` on speed **and** `xz`/`brotli` on
 ratio. Peers themselves do not do that. Levels own a peer class each.
 
-## Scorecards
+## Historical scorecards (2026-12-03, 1.3.0)
+
+> Superseded by the 2026-12-12 status above. These are the v1.3 Canterbury
+> results, not current claims.
 
 Verdict cells are `ratio / cmp-speed / both`. `both=win` only if ratio is
 win or tie **and** cmp speed is win. json near-zero ratios are ties.
@@ -118,9 +126,10 @@ discard based on dual-axis scorecards.
 
 - **Wire / `-1`** — fast path for less-redundant or latency-sensitive data.
 - **General / `-3`** — gzip-class work without BWT trial cost.
-- **Archive / `-9`** — text-centric archival (dickens, webster, source trees,
-  JSON) where hybrid ratio vs `zstd -19` matters.
-- **Max / `-19`** — Slow bit CM everywhere; binary/`mr` ratio stretch.
+- **Archive / `-9`** — text-centric where hybrid ratio matters; measured a loss
+  against whole-bundle brotli and xz on the P2P corpora (see status above).
+- **Experimental / `-19`** — Slow bit CM everywhere. Measured slower and larger
+  than `-3`/`-9`; do not use.
 - **Learning reference** — readable pipeline of LZ, BWT, LZP, and mixers.
 
 ## The method
@@ -138,8 +147,8 @@ from a bounded 64 KiB sample using a cheap order-0 Shannon estimate into
 `Text` / `Binary` / `Exec` / `Random` (classification never rescans the rest of
 the file):
 
-- `Random` blocks are stored verbatim — no prediction cost (except level `-1`,
-  which still tries wire LZ and copies if it expands).
+- `Random` blocks are stored verbatim with no matcher cost, on every level
+  (the `-1` wire path copies directly after classification).
 - `Text` blocks can be up to 4 MB (enabling BWT trials that turn long-range
   word repeats into local runs).
 - `Binary` / `Exec` blocks use **1 MiB** chunks (with up to 4 MiB of prior
@@ -184,9 +193,10 @@ rcn --version
 rcn compress input.bin output.rcn
 
 # Numbered levels (1/3/9/19 or -1/-3/-9/-19)
-rcn compress --level 1 input.bin output.rcn
-rcn compress --level 3 input.bin output.rcn
-rcn compress --level 19 input.bin output.rcn
+rcn compress -L -1 input.bin output.rcn
+rcn compress -L -3 input.bin output.rcn
+rcn compress --level 9 input.bin output.rcn
+rcn compress -L -19 input.bin output.rcn
 
 # Per-block method/size on stderr
 rcn compress --verbose input.bin output.rcn
@@ -206,9 +216,10 @@ rcn decompress out.rcn
 rcn decompress out.rcn /tmp/restore
 rcn decompress output.rcn restored.bin --force
 
-# Benchmark one engine
+# Benchmark one engine (JSONL for reproducible numbers)
 rcn bench path/to/corpus
-rcn bench --level 1 path/to/corpus
+rcn bench -L -1 path/to/corpus
+rcn bench --wire --json path/to/corpus
 
 # Run the full test suite and report PASS/FAIL
 rcn self-test
@@ -236,7 +247,7 @@ the suffix can be stripped. Existing files are not overwritten unless
 
 `rcn` is installed via `cargo install --locked rcn` or downloaded as a binary
 release from [crates.io](https://crates.io/crates/rcn). The package requires
-Rust toolchain ≥1.85 (`rust-version` in `Cargo.toml`) and an x86_64 (AVX2) or
+Rust toolchain ≥1.86 (`rust-version` in `Cargo.toml`) and an x86_64 (AVX2) or
 arm64 (NEON) processor. On x86_64 (Linux), the AVX2 code path can be disabled
 at build time with `--no-default-features --features no_avx2` — see
 [CI / testing](DEVELOPMENT.md#ci--testing).
@@ -261,7 +272,24 @@ the original file or folder paths.
 
 RCN1 v1 remains readable. Unknown methods fail closed. New engines add method
 bytes; they do not change the header or block-entry layout. Old decoders
-reject v2 (`unsupported version`).
+reject v2 (`unsupported version`). Codec 1.4 marks bit-model blocks with
+container flag bit 1; see the compatibility table below.
+
+### Codec version and compatibility (1.4.0)
+
+The container **layout** version stays v1/v2; the **codec behaviour** version is
+the crate semver (`CODEC_VERSION`, currently `1.4.0`), which is what a signed
+manifest should record as `codec_version`.
+
+| writer | bit-model blocks | readable by 1.3 | readable by 1.4 |
+|---|---|---|---|
+| 1.0-1.3 | legacy per-literal-byte SSE/APM cascade | yes | yes |
+| 1.4+ | persistent per-block cascade (container flag bit 1) | no (CRC mismatch) | yes |
+
+Only Slow/bit-model output is affected (`-19`, and Hybrid Binary/Exec). `-1`,
+`-3`, and Text byte-CM containers do not set the flag and remain readable by
+1.3. Encoder decisions may differ between versions (e.g. the R7 Random fast
+path) without changing decode compatibility.
 
 ### Library integration contract
 
@@ -291,7 +319,8 @@ reject v2 (`unsupported version`).
 | field | value |
 |---|---|
 | `codec` | `rcn` |
-| `codec_version` | `1` (RCN1) |
+| `codec_version` | `1.4.0` (crate semver; see `CODEC_VERSION`) |
+| `container_version` | `1` or `2` (layout) |
 | `profiles` | `-1` LZ (fast), `-3` LZ+byte-CM (ratio), `-9` hybrid (text) |
 | `do_not_use` | `-19` (~0.13 MB/s, worse ratio than `-9`) |
 | `frame_size` | not applicable (whole-artifact only) |
