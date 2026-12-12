@@ -245,6 +245,8 @@ at build time with `--no-default-features --features no_avx2` — see
 
 The `compress` and `decompress` subcommands accept `-` as input/output path for
 stdin/stdout piping. Compress accepts `--verbose` for per-block method and size.
+`rcn bench <dir> --json` emits JSONL (env + per-file + summary) for reproducible
+numbers; `spikes/run_all.sh` regenerates the published tables.
 
 ## Stability (RCN1)
 
@@ -260,6 +262,37 @@ the original file or folder paths.
 RCN1 v1 remains readable. Unknown methods fail closed. New engines add method
 bytes; they do not change the header or block-entry layout. Old decoders
 reject v2 (`unsupported version`).
+
+### Library integration contract
+
+- **Untrusted input:** use `decompress_bounded(data, max_out)` /
+  `decompress_archive_bounded`. The unbounded `decompress` is for trusted local
+  data only. Errors distinguish `LimitExceeded`, `UnsupportedVersion`,
+  `CorruptBlock`, `CrcMismatch` and `TruncatedStream`.
+- **Threads and allocator:** the library spawns no threads and installs no global
+  allocator unless the `cli` feature (rayon + mimalloc) is enabled. A daemon
+  should depend on it with `default-features = false, features = ["bwt_libsais"]`.
+- **Random access:** none. RCN1 blocks are not independently decodable, so a
+  range read requires decoding the whole artifact. Independent 256 KiB frames
+  measured 13-18 ratio points worse for `-3`/`-9`, so rcn is not a seekable
+  store. Use zstd's seekable framing for that.
+- **Memory:** whole-artifact decode peaked at 65.6 MB (`-1`) and 105 MB (`-3`)
+  on Silesia; the 32 MiB figure is a per-frame/range bound, not a whole-artifact
+  one.
+- **Determinism:** encoder output is identical for 1/2/4/8/16 rayon threads and
+  for the serial fallback (`spikes/determinism.sh`).
+
+### Codec descriptor (for a signed manifest)
+
+| field | value |
+|---|---|
+| `codec` | `rcn` |
+| `codec_version` | `1` (RCN1) |
+| `profiles` | `-1` LZ (fast), `-3` LZ+byte-CM (ratio), `-9` hybrid (text) |
+| `do_not_use` | `-19` (0.0098 MB/s, worse ratio than `-9`) |
+| `frame_size` | not applicable (whole-artifact only) |
+| `max_out` | required from the caller; pass it to `decompress_bounded` |
+| `measured_baseline` | loses to `xz -9e`, whole-bundle `brotli -q11`, and `zstd -19 -D`; see [BENCHMARKS.md](BENCHMARKS.md) |
 
 ## License
 
