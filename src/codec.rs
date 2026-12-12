@@ -599,6 +599,10 @@ where
 
     // Phase 2: serial encode for Slow blocks and Fast Binary/Exec (match hist).
     let mut last_kind: Option<crate::classify::BlockKind> = None;
+    // The decoder keeps byte-path match history per kind (Binary vs Exec) and
+    // drops it on a transition. The encoder must mirror that, or DP-LZP can
+    // reference history the decoder has already cleared.
+    let mut last_fast_kind: Option<crate::classify::BlockKind> = None;
     let mut last_member: Option<usize> = None;
     let mut models: Vec<crate::model::stack_enum::StackModel> = Vec::new();
     let mut mixer = MixerBank::new(0);
@@ -609,11 +613,13 @@ where
         if last_member != Some(mi) {
             last_member = Some(mi);
             last_kind = None;
+            last_fast_kind = None;
             match_hist.clear();
         }
         if encoded[i].is_some() {
             // Already done in the parallel Fast Text/Random pass.
             match_hist.clear();
+            last_fast_kind = Some(kind);
             continue;
         }
         let block_data = &bufs[mi][start..end];
@@ -639,6 +645,10 @@ where
                 &mut match_hist,
             )
         } else {
+            if last_fast_kind != Some(kind) {
+                match_hist.clear();
+                last_fast_kind = Some(kind);
+            }
             encode_block_fastish(
                 mode,
                 block_data,
