@@ -284,6 +284,16 @@ def sha256(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def scan_entries(root: Path) -> list[tuple[str, int, str]]:
+    """Hash every generated file so the manifest stays correct after --only."""
+    out: list[tuple[str, int, str]] = []
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and p.name != "MANIFEST.json":
+            b = p.read_bytes()
+            out.append((str(p.relative_to(root)), len(b), sha256(b)))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="spikes/corpus")
@@ -298,16 +308,16 @@ def main() -> None:
         shutil.rmtree(root)
     root.mkdir(parents=True, exist_ok=True)
 
-    entries: list[tuple[str, int, str]] = []
     if args.only in (None, "small"):
-        entries += gen_small(root, repo)
+        gen_small(root, repo)
     if args.only in (None, "web"):
-        entries += gen_web(root, repo)
+        gen_web(root, repo)
     if args.only in (None, "incompressible"):
-        entries += gen_incompressible(root, repo)
-    if args.only is not None:
-        print(f"regenerated {args.only}: {len(entries)} files")
-        return
+        gen_incompressible(root, repo)
+
+    # Always rescan the whole tree: a partial regeneration must not leave the
+    # manifest pointing at stale hashes (or old file names).
+    entries = scan_entries(root)
 
     manifest = {
         "generator": "spikes/gen_corpus.py",

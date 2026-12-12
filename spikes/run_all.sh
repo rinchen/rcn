@@ -17,6 +17,9 @@ for m in -1 -3 -9; do
 done
 ./target/release/spike mem --corpus corpus/silesia --mode -1 --limit 4 > "$D/mem-1.jsonl"
 ./target/release/spike mem --corpus corpus/silesia --mode -3 --limit 4 > "$D/mem-3.jsonl"
+./target/release/spike ratio --corpus spikes/corpus/incompressible --mode -1 > "$D/incompressible-1.jsonl"
+./target/release/spike ratio --corpus spikes/corpus/incompressible --mode -3 > "$D/incompressible-3.jsonl"
+python3 spikes/verify_corpus.py spikes/corpus > "$D/corpus-verify.txt"
 
 python3 spikes/silesia_baselines.py --out "$D" > "$D/silesia-baselines.txt"
 python3 spikes/s2_bundles.py --out "$D"

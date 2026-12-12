@@ -38,10 +38,13 @@ Modes: `-1`, `-3`, `-9`, `-19`, `fast`. Pass negative levels as
 ./spikes/determinism.sh             # 1/2/4/8/16 rayon threads -> identical bytes
 ```
 
-`run_all.sh` generates the corpus if missing, then runs the Silesia sweeps,
-frame curves, memory peaks, Silesia baselines, S2 (bundles) and S4 (small
-objects). `rcn bench <dir> --json` emits the same record shape from the shipped
-CLI (env + per-file + summary) for narrower runs.
+`run_all.sh` generates the corpus if missing, verifies its hashes, then runs the
+Silesia sweeps, frame curves, memory peaks, Silesia baselines, incompressible
+(S7), S2 (bundles) and S4 (small objects). `spikes/verify_corpus.py` checks the
+tree against `MANIFEST.json`; `gen_corpus.py --only small|web|incompressible`
+regenerates one set and rescans the whole tree so the manifest never goes stale.
+`rcn bench <dir> --json` emits the same record shape from the shipped CLI (env +
+per-file + summary) for narrower runs.
 
 ## What each record contains
 
