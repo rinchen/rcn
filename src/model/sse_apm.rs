@@ -91,8 +91,10 @@ fn quant(p: u16, bins: usize) -> usize {
 /// A quantized-logit-table refinement stage (SSE or APM).
 #[derive(Debug)]
 pub struct QuantTable {
-    /// [ctx][bin] → logit-space correction delta.
-    data: Vec<Vec<f32>>,
+    /// Flattened `[ctx * bins + bin]` logit-space correction delta. One
+    /// allocation per table instead of one per context (the per-byte legacy
+    /// cascade used to do ~6k allocations per literal byte).
+    data: Vec<f32>,
     lr: f32,
     bit_count: u64,
     bins: usize,
@@ -101,7 +103,7 @@ pub struct QuantTable {
 impl QuantTable {
     fn new(num_ctx: usize, bins: usize) -> Self {
         Self {
-            data: vec![vec![0.0f32; bins]; num_ctx],
+            data: vec![0.0f32; num_ctx * bins],
             lr: SSE_LR_INIT,
             bit_count: 0,
             bins,
@@ -112,7 +114,7 @@ impl QuantTable {
     #[inline]
     pub fn refine(&self, p: u16, ctx: usize) -> u16 {
         let bin = quant(p, self.bins);
-        let delta = self.data[ctx][bin];
+        let delta = self.data[ctx * self.bins + bin];
         squash(stretch(p) + delta)
     }
 
@@ -120,11 +122,11 @@ impl QuantTable {
     #[inline]
     pub fn update(&mut self, bit: bool, p_before_refine: u16, ctx: usize) {
         let bin = quant(p_before_refine, self.bins);
-        let s = stretch(p_before_refine) + self.data[ctx][bin];
+        let s = stretch(p_before_refine) + self.data[ctx * self.bins + bin];
         let pred = 1.0 / (1.0 + (-s).exp());
         let target = if bit { 1.0f32 } else { 0.0 };
         let err = target - pred;
-        self.data[ctx][bin] += self.lr * err;
+        self.data[ctx * self.bins + bin] += self.lr * err;
 
         self.bit_count += 1;
         if self.bit_count & ((1u64 << LR_DECAY_BITS) - 1) == 0 {
@@ -133,9 +135,7 @@ impl QuantTable {
     }
 
     pub fn reset(&mut self) {
-        for row in &mut self.data {
-            row.fill(0.0);
-        }
+        self.data.fill(0.0);
         self.lr = SSE_LR_INIT;
         self.bit_count = 0;
     }
@@ -231,9 +231,8 @@ impl SseApmCascade {
 
     /// Approximate memory footprint in bytes.
     pub fn memory_bytes(&self) -> usize {
-        self.sse.data.len() * self.sse.data[0].len() * std::mem::size_of::<f32>()
-            + self.apm.data.len() * self.apm.data[0].len() * std::mem::size_of::<f32>()
-            + self.apm2.data.len() * self.apm2.data[0].len() * std::mem::size_of::<f32>()
+        (self.sse.data.len() + self.apm.data.len() + self.apm2.data.len())
+            * std::mem::size_of::<f32>()
     }
 }
 

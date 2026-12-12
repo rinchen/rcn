@@ -22,6 +22,11 @@ pub const VERSION_V2: u8 = 2;
 
 /// Flag: global XWRT dictionary present in container.
 pub const FLAG_GLOBAL_DICT: u8 = 0x01;
+/// Flag: Slow/bit blocks use a persistent SSE/APM cascade (2026-12 fix).
+/// Clear means the legacy per-literal-byte cascade, kept so old RCN1 files
+/// remain readable. New decoders handle both; old decoders fail closed on
+/// flagged files (CRC mismatch).
+pub const FLAG_PERSISTENT_CASCADE: u8 = 0x02;
 
 /// Maximum UTF-8 byte length of a stored member path.
 pub const MAX_MEMBER_NAME_LEN: usize = 4096;

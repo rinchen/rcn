@@ -51,7 +51,7 @@
 use crate::bwt::{self};
 use crate::container::{
     read_global_dict, read_members, write_global_dict, write_members, BlockEntry, Header, Member,
-    FLAG_GLOBAL_DICT, VERSION, VERSION_V2,
+    FLAG_GLOBAL_DICT, FLAG_PERSISTENT_CASCADE, VERSION, VERSION_V2,
 };
 use crate::entropy::range::{BitDecoder, BitEncoder};
 use crate::entropy::side_fse;
@@ -450,6 +450,7 @@ where
 
 struct EncodedArchive {
     global_dict_bytes: Option<Vec<u8>>,
+    persistent_cascade: bool,
     ranges: Vec<(u32, u32)>,
     entries: Vec<BlockEntry>,
     payloads: Vec<u8>,
@@ -464,11 +465,15 @@ fn assemble_container(
     let mut out = Vec::new();
     let header = Header {
         version,
-        flags: if encoded.global_dict_bytes.is_some() {
+        flags: (if encoded.global_dict_bytes.is_some() {
             FLAG_GLOBAL_DICT
         } else {
             0
-        },
+        }) | (if encoded.persistent_cascade {
+            FLAG_PERSISTENT_CASCADE
+        } else {
+            0
+        }),
         block_size_log: DEFAULT_BLOCK_SIZE_LOG,
         num_blocks: encoded.entries.len() as u32,
     };
@@ -602,6 +607,7 @@ where
     }
 
     // Phase 2: serial encode for Slow blocks and Fast Binary/Exec (match hist).
+    let mut used_slow_path = false;
     let mut last_kind: Option<crate::classify::BlockKind> = None;
     // The decoder keeps byte-path match history per kind (Binary vs Exec) and
     // drops it on a transition. The encoder must mirror that, or DP-LZP can
@@ -628,6 +634,7 @@ where
         }
         let block_data = &bufs[mi][start..end];
         let use_slow = use_slow_for(kind);
+        used_slow_path |= use_slow;
 
         if use_slow && last_kind != Some(kind) {
             let (new_models, new_mixer, new_lzp_idx) = build_stack(kind);
@@ -701,6 +708,7 @@ where
     let global_dict_bytes = global_dict.as_ref().map(XwrtDictionary::to_bytes);
     Ok(EncodedArchive {
         global_dict_bytes,
+        persistent_cascade: used_slow_path,
         ranges,
         entries,
         payloads,
@@ -1181,6 +1189,10 @@ fn encode_block_with_matches(
     }
 
     let mut i = 0usize;
+    // One cascade per block, not per literal byte (2026-12 fix; flagged in the
+    // container so legacy files use the old per-byte state).
+    let mut cascade = SseApmCascade::new();
+    let mut prev_byte = 0u8;
     while i < block.len() {
         if match_len_at[i] > 0 {
             // Matched region: feed bytes for context, skip rANS encoding.
@@ -1188,12 +1200,12 @@ fn encode_block_with_matches(
             for j in 0..len {
                 skip_byte!(block[i + j]);
             }
+            prev_byte = block[i + len - 1];
             i += len;
         } else {
             // Literal: encode through rANS.
             let byte = block[i];
-            let mut cascade = SseApmCascade::new();
-            cascade.set_context(byte); // Set byte context for SSE/APM cascade
+            cascade.set_context(prev_byte);
             for bit_idx in (0..8).rev() {
                 let bit = (byte >> bit_idx) & 1u8 == 1u8;
                 let bit_pos = bit_idx as u8;
@@ -1218,6 +1230,7 @@ fn encode_block_with_matches(
                 }
             }
             mixer.push_byte(byte);
+            prev_byte = byte;
             i += 1;
         }
     }
@@ -1349,8 +1362,9 @@ fn decode_block(
     mixer: &mut MixerBank,
     lzp_idx: Option<usize>,
     match_hist: &[u8],
+    persistent: bool,
 ) -> Result<Vec<u8>> {
-    decode_block_with_matches(comp, orig_len, models, mixer, lzp_idx, match_hist)
+    decode_block_with_matches(comp, orig_len, models, mixer, lzp_idx, match_hist, persistent)
 }
 
 fn decode_block_plain(
@@ -1403,6 +1417,7 @@ fn decode_block_with_matches(
     mixer: &mut MixerBank,
     lzp_idx: Option<usize>,
     match_hist: &[u8],
+    persistent: bool,
 ) -> Result<Vec<u8>> {
     // Header: [num_runs:u32][flag:u8][payload_len:u32] = 9 bytes minimum.
     if comp.len() < 9 {
@@ -1475,6 +1490,11 @@ fn decode_block_with_matches(
     let mut match_idx = 0usize;
     let mut i = 0usize; // current position in the output (decoded) stream
 
+    // One cascade per block on the persistent path; legacy files (flag clear)
+    // still construct the old per-literal-byte cascade so they decode exactly.
+    let mut persistent_cascade = SseApmCascade::new();
+    let mut prev_byte = 0u8;
+
     // Helper closure: feed a byte through models+mixer WITHOUT rANS decoding.
     macro_rules! skip_byte {
         ($byte:expr) => {{
@@ -1506,13 +1526,21 @@ fn decode_block_with_matches(
                 let byte = match_byte_from_hist(match_hist, &out, dist);
                 skip_byte!(byte);
                 out.push(byte);
+                prev_byte = byte;
             }
             i += run.len;
             match_idx += 1;
         } else {
             // Literal: rANS-decode a byte.
             let mut byte = 0u8;
-            let mut cascade = SseApmCascade::new();
+            let mut legacy_cascade;
+            let cascade: &mut SseApmCascade = if persistent {
+                persistent_cascade.set_context(prev_byte);
+                &mut persistent_cascade
+            } else {
+                legacy_cascade = SseApmCascade::new();
+                &mut legacy_cascade
+            };
             for bit_idx in (0..8).rev() {
                 let bit_pos = bit_idx as u8;
                 for (j, m) in models.iter().enumerate() {
@@ -1534,7 +1562,7 @@ fn decode_block_with_matches(
                 }
             }
             out.push(byte);
-            cascade.set_context(byte);
+            prev_byte = byte;
             mixer.push_byte(byte);
             i += 1;
         }
@@ -1762,6 +1790,7 @@ where
     let mut lzp_idx: Option<usize> = None;
     let mut match_hist: Vec<u8> = Vec::new();
     let mut hist_kind: Option<crate::classify::BlockKind> = None;
+    let persistent_cascade = header.flags & FLAG_PERSISTENT_CASCADE != 0;
     for (bi, entry) in entries.iter().enumerate() {
         if header.version == VERSION_V2 {
             let cur_m = member_index_for_block(&members_meta, bi);
@@ -1872,6 +1901,7 @@ where
                 &mut mixer,
                 lzp_idx,
                 hist,
+                persistent_cascade,
             )
             .map_err(|e| match e {
                 RcnError::Entropy(s) => RcnError::CorruptBlock(s),
@@ -2426,6 +2456,21 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0], ("a.txt".to_string(), a));
         assert_eq!(out[1], ("b.txt".to_string(), b));
+    }
+
+    #[test]
+    fn slow_mode_round_trips_with_persistent_cascade() {
+        let mut data = Vec::new();
+        for i in 0..2000u32 {
+            data.extend_from_slice(format!("line {i}: the quick brown fox\n").as_bytes());
+        }
+        let comp = compress_mode(&data, CodecMode::Slow).expect("compress");
+        assert_ne!(
+            comp[5] & crate::container::FLAG_PERSISTENT_CASCADE,
+            0,
+            "new Slow output must declare the persistent cascade"
+        );
+        assert_eq!(decompress(&comp).expect("decompress"), data);
     }
 
     #[test]
