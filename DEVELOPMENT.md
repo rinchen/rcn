@@ -161,6 +161,11 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
   +4.5/+0.94/+0.001. Random access belongs to an LZ tier, not the CM stack.
 - **32 MiB is a per-frame bound:** whole-file decode peaks are 65.6 MB (`-1`)
   and 105 MB (`-3`) on Silesia; `-3` encode peaked at 891 MB with 12 workers.
+- **Slow text is weak, not just slow:** on a 256 KiB text slice every bit-CM
+  stack lands at 0.558-0.672 ratio and ~0.010 MB/s, versus `-9` byte-CM at
+  0.442 / 4 MB/s. Baseline, PPM3, hybrid and PPMd+SSE differ by <0.1 pt, so
+  model choice is not the problem; the bit loop/mixer is. Reproduce with
+  `cargo run --release --bin stack_probe -- FILE`.
 - **Determinism holds:** 1/2/4/8/16 rayon threads and the serial fallback are
   byte-identical (`spikes/determinism.sh`).
 - **Library hygiene:** rayon and mimalloc are now `cli`-only.
