@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S2: .pwb bundles — rcn vs per-file brotli / whole-file brotli / zstd-19-long.
+"""S2: single-file site bundles — rcn vs per-file / whole-file baselines.
 
 Benchmarks every bundle in spikes/corpus/web as one artifact (single frame, per
 the S3 result that framed CM is not viable), against the baseline the host doc
@@ -53,7 +53,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(OUTDIR))
     outdir = Path(ap.parse_args().out)
-    bundles = sorted(WEB.glob("bundle-*.pwb"))
+    bundles = sorted(WEB.glob("bundle-*.bundle"))
     if not bundles:
         raise SystemExit(f"no bundles in {WEB}; run spikes/gen_corpus.py")
 
@@ -119,7 +119,7 @@ def main() -> None:
         return f"{(a / b - 1) * 100:+.2f}%"
 
     lines = [
-        "# S2 — .pwb bundles (single frame)",
+        "# S2 — single-file site bundles (single frame)",
         "",
         f"Host: Apple M3 Pro, one run, `spike ratio`. Bundles: {n}, "
         f"plaintext {agg['plain']/1e6:.1f} MB.",

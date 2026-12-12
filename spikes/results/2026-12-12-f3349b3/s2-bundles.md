@@ -1,4 +1,4 @@
-# S2 — .pwb bundles (single frame)
+# S2 — .bundle bundles (single frame)
 
 Host: Apple M3 Pro, one run, `spike ratio`. Bundles: 24, plaintext 54.7 MB.
 

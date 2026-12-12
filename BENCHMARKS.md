@@ -9,17 +9,17 @@ M3 Pro, single-thread decode, repo-derived deterministic corpora.
 | corpus | rcn best | fair baseline | result |
 |---|---|---|---|
 | Silesia total (212 MB) | `-3` 29.39% | `xz -9e` 22.86% | +28.6% bytes |
-| `.pwb`-shaped bundles (55 MB) | `-3` 18.48% | `brotli -q11` whole bundle 14.29% | +29.4% bytes |
+| Site bundles (55 MB) | `-3` 18.48% | `brotli -q11` whole bundle 14.29% | +29.4% bytes |
 | CRDT-like objects, 1-64 KiB | `-1` 46.39% | `zstd -19 -D` 28.02% | +65.5% bytes |
 
 Notes from the same pass:
 
-- `rcn -3` beats *per-file* `brotli -q11` by 11.7% on bundles, but a `.pwb` is
+- `rcn -3` beats *per-file* `brotli -q11` by 11.7% on bundles, but a site bundle is
   published as one cold artifact, so whole-bundle brotli is the fair baseline.
 - `-9` on binary/Exec blocks is effectively unusable (0.03 MB/s class).
 - `-19` is not usable at all on text: a 1 MiB `dickens` slice measured
   **0.0098 MB/s** and **51.0% ratio**, versus `-9` at 4.0 MB/s / 40.1%.
-  On a 2.9 MB `.pwb` bundle it ran at 0.025 MB/s with a worse ratio than `-3`.
+  On a 2.9 MB site bundle it ran at 0.025 MB/s with a worse ratio than `-3`.
   The Slow text stack (PPMd/Word/SEE bit models) is both slower and larger;
   do not publish `-19` as the max-ratio mode until it is fixed.
 - Memory (whole-file, Silesia): decode peak `-1` 65.6 MB, `-3` 105 MB; `-3`

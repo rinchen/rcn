@@ -36,7 +36,7 @@ XWRT dictionary is subtracted so the number is the model/LZ reset cost.
 at any useful size destroys 12–18 points for `-3`/`-9`, far beyond the 0.5 pt
 budget. The LZ tier is nearly frame-free at 1 MiB and costs < 1 pt at 256 KiB.
 
-Consequence: `.pwb` bundles are cold, whole-artifact downloads in the host
+Consequence: `.bundle` bundles are cold, whole-artifact downloads in the host
 design, so they can stay single-frame and let CM compete on bytes. Any
 range/partial-asset path belongs to the LZ tier. CM must not be framed.
 
@@ -98,7 +98,7 @@ cargo test --release --test exec_binary_hist
 
 ---
 
-## S2 — `.pwb` bundles (single frame), 24 bundles, 54,685,724 bytes
+## S2 — `.bundle` bundles (single frame), 24 bundles, 54,685,724 bytes
 
 | config | bytes | ratio | vs brotli/q11 per-file | vs brotli/q11 whole | dec MB/s |
 |---|---:|---:|---:|---:|---:|
@@ -113,7 +113,7 @@ cargo test --release --test exec_binary_hist
 `rcn -19` on mixed bundles is unusable: one 2.87 MB bundle took 116 s each way
 (0.025 MB/s) and produced 22.97% — *worse* than `-3` and ~286× slower.
 
-**Fair baseline is brotli on the whole bundle**, because a `.pwb` is one
+**Fair baseline is brotli on the whole bundle**, because a `.bundle` is one
 cold-download artifact. Against it, rcn loses by 29.4%. The only win is against
 per-file brotli, which is not how a single-file bundle is published.
 
@@ -155,7 +155,7 @@ rcn loses to `xz -9e` by 6.5 points (28.6% larger). The Canterbury margins in
 | C archive | `-3` 29.39% | xz -9e 22.86% | lose (+28.6%) |
 
 **Outcome C: do not adopt rcn as the host's storage/bundle codec.** The host
-document's current default (zstd for framing, brotli for `.pwb`) is correct, and
+document's current default (zstd for framing, brotli for `.bundle`) is correct, and
 rcn is not currently the best archive codec either.
 
 Caveats: corpora are synthetic (repo-derived). A real CRDT trace or HTTP Archive

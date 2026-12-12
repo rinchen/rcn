@@ -2,7 +2,7 @@
 """Deterministic P2P-workload corpus generator (spike S1).
 
 Produces, under --out:
-  web/bundle-XX.pwb + bundle-XX.members.json   .pwb-shaped single-file site bundles
+  web/bundle-XX.bundle + _members/bundle-XX.members.json   single-file site bundles
   small/train/op-*.bin                          5,000 CRDT-like objects (1-64 KiB)
   small/test/op-*.bin                           5,000 held-out objects
   small/test/ops.bin                            length-prefixed test stream for `spike small`
@@ -211,7 +211,7 @@ def gen_web(root: Path, repo: Path) -> list[tuple[str, int, str]]:
         rng.shuffle(picked)
 
         manifest = {
-            "format": "pwb-spike",
+            "format": "site-bundle-spike",
             "bundle": bi,
             "assets": [{"name": n, "size": len(b)} for n, b in picked],
         }
@@ -224,7 +224,7 @@ def gen_web(root: Path, repo: Path) -> list[tuple[str, int, str]]:
             blob += data
         side = json.dumps(members, separators=(",", ":")).encode()
 
-        p = outdir / f"bundle-{bi:02d}.pwb"
+        p = outdir / f"bundle-{bi:02d}.bundle"
         p.write_bytes(blob)
         sp = mdir / f"bundle-{bi:02d}.members.json"
         sp.write_bytes(side)

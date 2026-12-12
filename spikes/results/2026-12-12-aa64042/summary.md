@@ -10,7 +10,7 @@ run per file (see each JSONL for the raw per-file values).
 | corpus | rcn | fair baseline | result |
 |---|---|---|---|
 | Silesia (211.9 MB) | `-1` 34.54% @ 334 MB/s; `-3` 29.39% @ 6.09 MB/s | `xz -9e` 22.86%; `zstd -19` 24.96% | `-3` +28.6% vs xz |
-| `.pwb` bundles (54.7 MB) | `-3` 18.48% @ 7.1 MB/s | whole-bundle `brotli -q11` 14.29% | +29.4% |
+| `.bundle` bundles (54.7 MB) | `-3` 18.48% @ 7.1 MB/s | whole-bundle `brotli -q11` 14.29% | +29.4% |
 | CRDT-like objects (77.1 MB) | `-1` 46.39%, p99 0.236 ms | `zstd -19 -D` 28.02% | +65.5% |
 
 The only rcn win is against per-file brotli on bundles (18.48% vs 20.92%),

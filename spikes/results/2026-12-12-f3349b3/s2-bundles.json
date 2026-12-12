@@ -1,7 +1,7 @@
 {
  "rows": [
   {
-   "bundle": "bundle-00.pwb",
+   "bundle": "bundle-00.bundle",
    "plain": 2234235,
    "members": 114,
    "brotli_pf": 455521,
@@ -16,7 +16,7 @@
    "dec-9": 6.9614
   },
   {
-   "bundle": "bundle-01.pwb",
+   "bundle": "bundle-01.bundle",
    "plain": 2101085,
    "members": 129,
    "brotli_pf": 437676,
@@ -31,7 +31,7 @@
    "dec-9": 7.182
   },
   {
-   "bundle": "bundle-02.pwb",
+   "bundle": "bundle-02.bundle",
    "plain": 2371736,
    "members": 144,
    "brotli_pf": 487445,
@@ -46,7 +46,7 @@
    "dec-9": 7.0163
   },
   {
-   "bundle": "bundle-03.pwb",
+   "bundle": "bundle-03.bundle",
    "plain": 2467221,
    "members": 152,
    "brotli_pf": 508965,
@@ -61,7 +61,7 @@
    "dec-9": 6.9166
   },
   {
-   "bundle": "bundle-04.pwb",
+   "bundle": "bundle-04.bundle",
    "plain": 2873393,
    "members": 121,
    "brotli_pf": 581987,
@@ -76,7 +76,7 @@
    "dec-9": 7.5443
   },
   {
-   "bundle": "bundle-05.pwb",
+   "bundle": "bundle-05.bundle",
    "plain": 2721791,
    "members": 138,
    "brotli_pf": 542071,
@@ -91,7 +91,7 @@
    "dec-9": 6.9009
   },
   {
-   "bundle": "bundle-06.pwb",
+   "bundle": "bundle-06.bundle",
    "plain": 2507448,
    "members": 118,
    "brotli_pf": 588973,
@@ -106,7 +106,7 @@
    "dec-9": 6.3009
   },
   {
-   "bundle": "bundle-07.pwb",
+   "bundle": "bundle-07.bundle",
    "plain": 2193096,
    "members": 160,
    "brotli_pf": 482889,
@@ -121,7 +121,7 @@
    "dec-9": 6.3651
   },
   {
-   "bundle": "bundle-08.pwb",
+   "bundle": "bundle-08.bundle",
    "plain": 2416690,
    "members": 156,
    "brotli_pf": 411352,
@@ -136,7 +136,7 @@
    "dec-9": 8.4343
   },
   {
-   "bundle": "bundle-09.pwb",
+   "bundle": "bundle-09.bundle",
    "plain": 2109072,
    "members": 125,
    "brotli_pf": 408331,
@@ -151,7 +151,7 @@
    "dec-9": 7.7334
   },
   {
-   "bundle": "bundle-10.pwb",
+   "bundle": "bundle-10.bundle",
    "plain": 1984276,
    "members": 126,
    "brotli_pf": 437146,
@@ -166,7 +166,7 @@
    "dec-9": 6.9446
   },
   {
-   "bundle": "bundle-11.pwb",
+   "bundle": "bundle-11.bundle",
    "plain": 1906421,
    "members": 137,
    "brotli_pf": 430128,
@@ -181,7 +181,7 @@
    "dec-9": 6.8749
   },
   {
-   "bundle": "bundle-12.pwb",
+   "bundle": "bundle-12.bundle",
    "plain": 2289432,
    "members": 136,
    "brotli_pf": 501690,
@@ -196,7 +196,7 @@
    "dec-9": 6.922
   },
   {
-   "bundle": "bundle-13.pwb",
+   "bundle": "bundle-13.bundle",
    "plain": 2747780,
    "members": 163,
    "brotli_pf": 536135,
@@ -211,7 +211,7 @@
    "dec-9": 7.5583
   },
   {
-   "bundle": "bundle-14.pwb",
+   "bundle": "bundle-14.bundle",
    "plain": 2544104,
    "members": 108,
    "brotli_pf": 537459,
@@ -226,7 +226,7 @@
    "dec-9": 6.3616
   },
   {
-   "bundle": "bundle-15.pwb",
+   "bundle": "bundle-15.bundle",
    "plain": 2042809,
    "members": 137,
    "brotli_pf": 397793,
@@ -241,7 +241,7 @@
    "dec-9": 7.9019
   },
   {
-   "bundle": "bundle-16.pwb",
+   "bundle": "bundle-16.bundle",
    "plain": 1839667,
    "members": 116,
    "brotli_pf": 431668,
@@ -256,7 +256,7 @@
    "dec-9": 7.0533
   },
   {
-   "bundle": "bundle-17.pwb",
+   "bundle": "bundle-17.bundle",
    "plain": 2044407,
    "members": 75,
    "brotli_pf": 388702,
@@ -271,7 +271,7 @@
    "dec-9": 7.6412
   },
   {
-   "bundle": "bundle-18.pwb",
+   "bundle": "bundle-18.bundle",
    "plain": 2018961,
    "members": 109,
    "brotli_pf": 456934,
@@ -286,7 +286,7 @@
    "dec-9": 6.5741
   },
   {
-   "bundle": "bundle-19.pwb",
+   "bundle": "bundle-19.bundle",
    "plain": 1972170,
    "members": 142,
    "brotli_pf": 427132,
@@ -301,7 +301,7 @@
    "dec-9": 6.9473
   },
   {
-   "bundle": "bundle-20.pwb",
+   "bundle": "bundle-20.bundle",
    "plain": 2449057,
    "members": 141,
    "brotli_pf": 485369,
@@ -316,7 +316,7 @@
    "dec-9": 7.2853
   },
   {
-   "bundle": "bundle-21.pwb",
+   "bundle": "bundle-21.bundle",
    "plain": 2160428,
    "members": 140,
    "brotli_pf": 487134,
@@ -331,7 +331,7 @@
    "dec-9": 6.9208
   },
   {
-   "bundle": "bundle-22.pwb",
+   "bundle": "bundle-22.bundle",
    "plain": 2451639,
    "members": 121,
    "brotli_pf": 518196,
@@ -346,7 +346,7 @@
    "dec-9": 7.5521
   },
   {
-   "bundle": "bundle-23.pwb",
+   "bundle": "bundle-23.bundle",
    "plain": 2238806,
    "members": 92,
    "brotli_pf": 500789,
