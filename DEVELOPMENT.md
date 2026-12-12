@@ -166,7 +166,7 @@ and `decompress_bounded` are part of this release.
 | B18 | `bytecodec.rs`, `codec.rs`, `side_fse.rs`, `wire.rs` | attacker-controlled run count and side-stream length prefix asked for ~21 GiB; match runs could overrun the output | run count/length/distance validation, bounded side-stream decode, capped preallocation |
 | B19 | `codec.rs` | v2 member slicing used `orig_len` (the *transformed* length for BWT/split blocks) and could index past the decoded output | track actual block ends, bounds-check member ranges, transformed-member regression test |
 | B20 | `codec.rs`, `model/sse_apm.rs` | Slow/bit blocks rebuilt `SseApmCascade` per literal byte (6,144 allocations + ~384 KiB zeroing each) and the SSE context was asymmetric | one cascade per block behind `FLAG_PERSISTENT_CASCADE`; legacy per-byte path retained for old files; `QuantTable` flattened to `Vec<f32>`; legacy fixture test |
-| B21 | `codec.rs` | `-1` ran the hash-chain matcher on Random blocks before falling back to COPY (0.19 GB/s on media) | classifier-aware COPY fast path; 5.2 GB/s, ratio 1.0000 |
+| B21 | `codec.rs` | `-1` ran the hash-chain matcher on Random blocks before falling back to COPY (0.19 GB/s on media) | classifier-aware COPY fast path; 5.2 GB/s, ratio 1.0000; Silesia `-1` +0.14 pt |
 
 ### Findings
 
@@ -204,6 +204,8 @@ and `decompress_bounded` are part of this release.
 - **Library hygiene:** rayon and mimalloc are now `cli`-only.
 - **Incompressible fast path:** `-1` copies random blocks at 5.2 GB/s without
   entering the matcher (was 0.19 GB/s); `-3` at 1.8 GB/s. Ratio 1.0000/1.0002.
+  The trade is +0.14 pt on the Silesia `-1` ratio (34.54% -> 34.68%) because
+  borderline Random blocks are copied; `-3` is unchanged.
 
 ### Fuzzing
 

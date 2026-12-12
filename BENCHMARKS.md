@@ -31,7 +31,9 @@ Notes from the same pass:
   per-frame/range bound, not a whole-artifact one.
 - Incompressible media (33.5 MB): `-1` copies at **5.2 GB/s** (was 0.19 GB/s
   because it ran the matcher before falling back), ratio 1.0000; `-3` 1.8 GB/s,
-  1.0002. R7's >=2 GB/s stored-frame target is met by `-1`.
+  1.0002. R7's >=2 GB/s stored-frame target is met by `-1`. Trade: Silesia
+  `-1` moves 34.54% -> 34.68% (+0.14 pt) because Random-classified blocks now
+  copy directly; `-3` is unchanged.
 - Codec version: **1.4.0** (`CODEC_VERSION`). Container layout is still v1/v2;
   1.4 bit-model blocks set flag bit 1 (persistent cascade) and are rejected by
   1.3 decoders (CRC), while 1.4 reads 1.0-1.3 files.
