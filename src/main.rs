@@ -113,7 +113,7 @@ enum Cmd {
         backend: String,
         /// Level: 1 (wire), 3 (general), 9 (hybrid, default), 19 (max).
         /// Also accepts -1 / -3 / -9 / -19.
-        #[arg(short = 'L', long = "level", value_parser = parse_level)]
+        #[arg(short = 'L', long = "level", value_parser = parse_level, allow_hyphen_values = true)]
         level: Option<Level>,
         /// Engine alias: `hybrid` (-9), `slow` (-19), `fast` (BWT byte CM),
         /// `wire` (-1), or `general` (-3). Default hybrid when `--level` omitted.
@@ -144,7 +144,7 @@ enum Cmd {
         #[arg(long)]
         vs: Option<String>,
         /// Level: 1 / 3 / 9 / 19 (or negative aliases). Default 9.
-        #[arg(short = 'L', long = "level", value_parser = parse_level)]
+        #[arg(short = 'L', long = "level", value_parser = parse_level, allow_hyphen_values = true)]
         level: Option<Level>,
         /// Use the byte-level BWT (fast) entropy mode.
         #[arg(long)]
@@ -506,27 +506,25 @@ fn cmd_bench(
         if path.extension().is_some_and(|e| e == "rcn") {
             continue;
         }
-        let Ok(data) = fs::read(&path) else {
-            continue;
-        };
+        let data = fs::read(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
         if data.is_empty() {
             continue;
         }
 
         let enc_start = Instant::now();
-        let Ok(compressed) = codec::compress_mode(&data, mode) else {
-            continue;
-        };
+        let compressed = codec::compress_mode(&data, mode)
+            .map_err(|e| format!("compress {}: {e}", path.display()))?;
         let enc_ms = enc_start.elapsed().as_secs_f64() * 1000.0;
 
         let dec_start = Instant::now();
-        let Ok(restored) = codec::decompress(&compressed) else {
-            continue;
-        };
+        let restored = codec::decompress(&compressed)
+            .map_err(|e| format!("decompress {}: {e}", path.display()))?;
         let dec_ms = dec_start.elapsed().as_secs_f64() * 1000.0;
 
         if restored != data {
-            continue; // defensive; the codec should always round-trip
+            // Never skip this: a silent round-trip failure hides codec bugs and
+            // drops files from published tables.
+            return Err(format!("round-trip mismatch on {}", path.display()));
         }
 
         let orig_kb = data.len() as f64 / 1024.0;
