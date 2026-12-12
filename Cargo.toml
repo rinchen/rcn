@@ -1,6 +1,6 @@
 [package]
 name = "rcn"
-version = "1.4.0"
+version = "1.5.0"
 edition = "2021"
 rust-version = "1.86"
 description = "Leveled Rust compressor (wire LZ, byte CM, hybrid BWT/CM); see BENCHMARKS.md for measured results"
