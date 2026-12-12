@@ -2,7 +2,7 @@
 
 ## 2026-12-12 status: full-Silesia and P2P measurements
 
-Codec **1.4.0** (`CODEC_VERSION`).
+Codec **1.5.0** (`CODEC_VERSION`).
 
 The Canterbury-only numbers below predate the full-Silesia and P2P-workload
 measurements and should not be read as general wins. Reference host: Apple
@@ -34,23 +34,23 @@ Notes from the same pass:
   1.0002. R7's >=2 GB/s stored-frame target is met by `-1`. Trade: Silesia
   `-1` moves 34.54% -> 34.68% (+0.14 pt) because Random-classified blocks now
   copy directly; `-3` is unchanged.
-- Codec version: **1.4.0** (`CODEC_VERSION`). Container layout is still v1/v2;
-  1.4 bit-model blocks set flag bit 1 (persistent cascade) and are rejected by
-  1.3 decoders (CRC), while 1.4 reads 1.0-1.3 files.
+- Codec version: **1.5.0** (`CODEC_VERSION`). Container layout is still v1/v2;
+  1.5 bit-model blocks set flag bit 1 (persistent cascade) and are rejected by
+  1.3 decoders (CRC), while 1.5 reads 1.0-1.3 files.
 - Raw data, method, and caveats:
   `spikes/results/2026-12-12-aa64042/summary.md` (reproduced by
   `spikes/run_all.sh`); earlier hand-run: `2026-12-12-f3349b3/`.
 
 Changes that came out of the pass: an Exec->Binary match-history divergence
 that broke `-3` round-trips; a byte-rANS overflow/infinite-renormalization and
-two allocation/slicing bugs on hostile input; the 1.4 persistent-cascade fix
+two allocation/slicing bugs on hostile input; the 1.5 persistent-cascade fix
 (`-19` 0.0098 -> 0.13 MB/s, RCN1 legacy path preserved); and the R7 Random
 fast path (`-1` 0.19 -> 5.2 GB/s on media). `rcn bench` now aborts on a
 round-trip mismatch instead of silently dropping the file.
 
 ## Historical: 1.3.0, 5-file Canterbury set (2026-12-03)
 
-> Everything below this line is kept for continuity. It predates the 1.4.0
+> Everything below this line is kept for continuity. It predates the 1.5.0
 > fixes and the full-Silesia/P2P measurements above; do not treat it as the
 > current scorecard.
 
@@ -126,7 +126,7 @@ Slow bit CM + DP-LZP.
 | mr | 9736.9 | 27.3 | 0.03 | 0.03 | 31.2 |
 | json | 478.5 | 0.1 | 11.5 | 55.6 | 0.0 |
 
-The `mr` speed (0.03 MB/s) predates the 1.4 persistent-cascade fix; B20 brings
+The `mr` speed (0.03 MB/s) predates the 1.5 persistent-cascade fix; B20 brings
 that path to ~0.3 MB/s. Ratio is unchanged.
 
 ## Fast path (`--mode fast`, not a numbered level)
@@ -143,7 +143,7 @@ that path to ~0.3 MB/s. Ratio is unchanged.
 
 ## Level `-19` (`--mode slow`)
 
-Not competitive; see the 2026-12-12 status. After the 1.4 persistent-cascade
+Not competitive; see the 2026-12-12 status. After the 1.5 persistent-cascade
 fix it measures ~0.13 MB/s and 51.0% on a 1 MiB `dickens` slice (was
 0.0098 MB/s), versus `-9` at 4.0 MB/s / 40.1%. Do not publish it as the
 max-ratio mode.

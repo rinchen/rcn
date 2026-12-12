@@ -8,12 +8,12 @@ Optimization tickets, A/B history, and measured numbers:
 [DEVELOPMENT.md](DEVELOPMENT.md) · [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md) ·
 [BENCHMARKS.md](BENCHMARKS.md).
 
-> **Current status (rcn 1.4.0, 2026-12-12):** full-Silesia and P2P-workload
+> **Current status (rcn 1.5.0, 2026-12-12):** full-Silesia and P2P-workload
 > measurements supersede the 5-file scorecards below. rcn loses to `xz -9e`
 > (+28.6% bytes on Silesia), whole-bundle `brotli -q11` (+29.4%), and
 > `zstd -19 -D` (+65.5%). Do not adopt it for P2P storage/bundle compression;
 > keep zstd/brotli. `-19` is experimental and slower *and* larger than `-3`/`-9`
-> (0.13 MB/s, 51.0% on a 1 MiB text slice after the 1.4 persistent-cascade fix).
+> (0.13 MB/s, 51.0% on a 1 MiB text slice after the 1.5 persistent-cascade fix).
 > The Goal and Scorecards sections below are **historical 1.3.0 Canterbury
 > measurements**, kept for continuity. See
 > [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements)
@@ -272,19 +272,19 @@ the original file or folder paths.
 
 RCN1 v1 remains readable. Unknown methods fail closed. New engines add method
 bytes; they do not change the header or block-entry layout. Pre-v2 decoders
-reject v2 (`unsupported version`). Codec 1.4 marks bit-model blocks with
+reject v2 (`unsupported version`). Codec 1.5 marks bit-model blocks with
 container flag bit 1; see the compatibility table below.
 
-### Codec version and compatibility (1.4.0)
+### Codec version and compatibility (1.5.0)
 
 The container **layout** version stays v1/v2; the **codec behaviour** version is
-the crate semver (`CODEC_VERSION`, currently `1.4.0`), which is what a signed
+the crate semver (`CODEC_VERSION`, currently `1.5.0`), which is what a signed
 manifest should record as `codec_version`.
 
-| writer | bit-model blocks | readable by 1.3 | readable by 1.4 |
+| writer | bit-model blocks | readable by 1.3 | readable by 1.5 |
 |---|---|---|---|
 | 1.0-1.3 | legacy per-literal-byte SSE/APM cascade | yes | yes |
-| 1.4+ | persistent per-block cascade (container flag bit 1) | no (CRC mismatch) | yes |
+| 1.5+ | persistent per-block cascade (container flag bit 1) | no (CRC mismatch) | yes |
 
 Only Slow/bit-model output is affected (`-19`, and Hybrid Binary/Exec). `-1`,
 `-3`, and Text byte-CM containers do not set the flag and remain readable by
@@ -319,7 +319,7 @@ path) without changing decode compatibility.
 | field | value |
 |---|---|
 | `codec` | `rcn` |
-| `codec_version` | `1.4.0` (crate semver; see `CODEC_VERSION`) |
+| `codec_version` | `1.5.0` (crate semver; see `CODEC_VERSION`) |
 | `container_version` | `1` or `2` (layout) |
 | `profiles` | `-1` LZ (fast), `-3` LZ+byte-CM (ratio), `-9` hybrid (text) |
 | `do_not_use` | `-19` (~0.13 MB/s, worse ratio than `-9`) |

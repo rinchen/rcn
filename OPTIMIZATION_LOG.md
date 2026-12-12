@@ -1,6 +1,6 @@
 # Rcn Optimization Opportunity Log
 
-> Historical planning log (pre-1.4). Current measured status:
+> Historical planning log (pre-1.5). Current measured status:
 > [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements)
 > and the README status block. Test count: `cargo test --release` (233).
 

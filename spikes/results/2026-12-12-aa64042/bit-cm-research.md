@@ -59,7 +59,7 @@ key improve PPM3 (0.668 -> 0.524) but are neutral-to-worse in the full stack
 ## Consequence
 
 This is a **format-affecting** fix: new bit-model containers would not decode
-with the 1.4 model classes. Implementing it needs a model-context version flag
+with the 1.5 model classes. Implementing it needs a model-context version flag
 (container flag bit 2 or a codec-version bump) plus the legacy model path, and
 the encoder/decoder stack builders must take the flag. Estimated 2-3 days for
 OrderN + flag + legacy tests, more if Ppm/Sparse are tuned. It does not affect

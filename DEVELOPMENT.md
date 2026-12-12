@@ -147,9 +147,9 @@ baseline for a single-file artifact. `-19` is not competitive: after B20 it is
 
 ### Versioning
 
-Crate **1.4.0** (`CODEC_VERSION`). Container layout stays v1/v2; 1.4 bit-model
-containers set flag bit 1 (persistent cascade). 1.4 decoders read 1.0-1.3
-files; 1.3 decoders fail closed on 1.4 bit-model files. The new error variants
+Crate **1.5.0** (`CODEC_VERSION`). Container layout stays v1/v2; 1.5 bit-model
+containers set flag bit 1 (persistent cascade). 1.5 decoders read 1.0-1.3
+files; 1.3 decoders fail closed on 1.5 bit-model files. The new error variants
 and `decompress_bounded` are part of this release.
 
 ### Bugs fixed
