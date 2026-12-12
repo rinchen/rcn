@@ -13,6 +13,8 @@ Optimization tickets, A/B history, and measured numbers:
 > whole-bundle `brotli -q11` (+29.4%), and `zstd -19 -D` (+65.5%). See
 > [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements).
 > The Canterbury-only "both axes" goal below is not a general claim.
+> `-19` is not usable (0.0098 MB/s on a 1 MiB text slice); `-3` is the only
+> viable ratio mode.
 
 ## Goal
 
