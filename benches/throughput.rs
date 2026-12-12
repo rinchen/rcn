@@ -79,7 +79,8 @@ fn bench_side_fse(c: &mut Criterion) {
     });
     group.bench_function("unpack/1MiB", |b| {
         b.iter(|| {
-            let out = side_fse::unpack_side_stream(flag, black_box(&packed)).expect("unpack");
+            let out = side_fse::unpack_side_stream(flag, black_box(&packed), 16 * 1024 * 1024)
+                .expect("unpack");
             black_box(out.len())
         });
     });
