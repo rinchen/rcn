@@ -123,6 +123,54 @@ implemented as a 12-deep position chain (2026-12-03).
 
 ---
 
+## 2026-12-12 P2P measurement + hardening pass
+
+The P2P adoption question was settled by measurement rather than by building
+the proposed RCN2 format. Corpora and raw data: `spikes/results/`.
+
+### Verdict
+
+| lane | rcn best | fair baseline | result |
+|---|---|---|---|
+| small objects (1–64 KiB) | `-1` 46.39% | `zstd -19 -D` 28.02% | lose |
+| `.pwb` bundles (single frame) | `-3` 18.48% | whole-bundle `brotli -q11` 14.29% | lose |
+| Silesia archive | `-3` 29.39% | `xz -9e` 22.86% | lose |
+
+The only win is against *per-file* brotli on bundles (−11.7%), which is not the
+baseline for a single-file artifact. `-19` is unusable: 0.0098 MB/s and 51.0%
+on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
+
+### Bugs fixed
+
+| id | where | bug | fix |
+|---|---|---|---|
+| B11 | `codec.rs` | encoder carried DP-LZP history across an Exec→Binary transition while the decoder cleared it → `-3`/`fast` CRC failures (`ooffice` block 2) | track `last_fast_kind`; clear on change; `tests/exec_binary_hist.rs` |
+| B12 | `entropy/byterans.rs` | hostile input overflowed `freq * (state >> 12)` (debug panic, release garbage) and a truncated stream could renormalize zeros forever | wrapping arithmetic; stop when input is exhausted |
+| B13 | `main.rs` | `bench` silently skipped files whose round-trip failed, hiding B11 and dropping rows from published tables | abort with the file name |
+| B14 | `main.rs` | `-L -1` / `-L -3` rejected by clap | `allow_hyphen_values` |
+| B15 | `container.rs` | `read_members` allocated from an unvalidated `u32` count (6-byte file → ~128 GiB request) | bound count by remaining bytes |
+| B16 | `codec.rs` | whole-artifact decode had no output bound | `decompress_bounded` / `decompress_archive_bounded`, `LimitExceeded` |
+
+### Findings
+
+- **Framing CM is not viable:** independent 64/256 KiB/1 MiB frames cost `-3`
+  +17.7/+15.2/+12.1 ratio points and `-9` +18.1/+13.8/+11.7. LZ (`-1`) costs
+  +4.5/+0.94/+0.001. Random access belongs to an LZ tier, not the CM stack.
+- **32 MiB is a per-frame bound:** whole-file decode peaks are 65.6 MB (`-1`)
+  and 105 MB (`-3`) on Silesia; `-3` encode peaked at 891 MB with 12 workers.
+- **Determinism holds:** 1/2/4/8/16 rayon threads and the serial fallback are
+  byte-identical (`spikes/determinism.sh`).
+- **Library hygiene:** rayon and mimalloc are now `cli`-only.
+
+### Open
+
+- 24 h `cargo-fuzz` run against `fuzz/fuzz_targets/decode.rs` (target exists;
+  not yet run).
+- Lane C ratio research only, and only after auditing the Slow text stack:
+  `-19` is both slower and worse than `-3`/`-9`.
+
+---
+
 ## 2026-12-03 correctness + wire/entropy pass
 
 ### Bugs fixed
