@@ -6,6 +6,7 @@ rust-version = "1.86"
 description = "Leveled Rust compressor (wire LZ, byte CM, hybrid BWT/CM) aiming to win ratio and compress speed vs each peer class"
 license = "MIT"
 readme = "README.md"
+exclude = ["fuzz"]
 repository = "https://github.com/rinchen/rcn"
 
 [dependencies]

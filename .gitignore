@@ -32,3 +32,6 @@ node_modules/
 
 # generated spike corpora (regenerate with spikes/gen_corpus.py)
 spikes/corpus/
+fuzz/target/
+fuzz/artifacts/
+fuzz/coverage/

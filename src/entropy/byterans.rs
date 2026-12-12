@@ -257,9 +257,18 @@ impl<'a> RansByteDecoder<'a> {
         let cdf = self.state & (BYTE_SCALE - 1);
         // Inverse of encode: state_out = (state_in/freq)*SCALE + cum + state_in%freq.
         // With state_out = (state_out>>12)*SCALE + cdf, D = freq*(state>>12) + cdf - cum.
-        self.state = freq * (self.state >> 12) + (cdf - cum);
+        // Use wrapping arithmetic: `state`, `freq` and `cum` come from untrusted
+        // input, so the rANS invariant can be violated. Garbage output is
+        // rejected by the block CRC; a panic or an unbounded loop is not.
+        self.state = freq
+            .wrapping_mul(self.state >> 12)
+            .wrapping_add(cdf.wrapping_sub(cum));
         while self.state < BYTE_L {
-            let byte = self.data.get(self.pos).copied().unwrap_or(0);
+            let Some(&byte) = self.data.get(self.pos) else {
+                // Truncated stream: stop renormalizing rather than reading
+                // synthetic zero bytes forever (state can stay below BYTE_L).
+                break;
+            };
             self.pos += 1;
             self.state = (self.state << 8) | u32::from(byte);
         }
