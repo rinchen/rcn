@@ -17,11 +17,11 @@ Notes from the same pass:
 - `rcn -3` beats *per-file* `brotli -q11` by 11.7% on bundles, but a site bundle is
   published as one cold artifact, so whole-bundle brotli is the fair baseline.
 - `-9` on binary/Exec blocks is effectively unusable (0.03 MB/s class).
-- `-19` is not usable at all on text: a 1 MiB `dickens` slice measured
-  **0.0098 MB/s** and **51.0% ratio**, versus `-9` at 4.0 MB/s / 40.1%.
-  On a 2.9 MB site bundle it ran at 0.025 MB/s with a worse ratio than `-3`.
-  The Slow text stack (PPMd/Word/SEE bit models) is both slower and larger;
-  do not publish `-19` as the max-ratio mode until it is fixed.
+- `-19` is not usable at all on text: after the 2026-12 persistent-cascade fix
+  a 1 MiB `dickens` slice measures **0.13 MB/s** and **51.0% ratio** (it was
+  0.0098 MB/s before), versus `-9` at 4.0 MB/s / 40.1%. On a 2.9 MB site bundle
+  it was 0.025 MB/s with a worse ratio than `-3`. The bit model stack is still
+  both slower and larger; do not publish `-19` as the max-ratio mode.
 - Memory (whole-file, Silesia): decode peak `-1` 65.6 MB, `-3` 105 MB; `-3`
   encode peak 891 MB with 12 rayon workers. The 32 MiB ceiling is a
   per-frame/range bound, not a whole-artifact one.

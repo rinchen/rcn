@@ -153,6 +153,7 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
 | B17 | `entropy/byterans.rs` | interleaved rANS `run_base` sum and `lane_advance` arithmetic overflowed on hostile input; a truncated run could renormalize zeros forever | checked/wrapping arithmetic, bounded renormalization |
 | B18 | `bytecodec.rs`, `codec.rs`, `side_fse.rs`, `wire.rs` | attacker-controlled run count and side-stream length prefix asked for ~21 GiB; match runs could overrun the output | run count/length/distance validation, bounded side-stream decode, capped preallocation |
 | B19 | `codec.rs` | v2 member slicing used `orig_len` (the *transformed* length for BWT/split blocks) and could index past the decoded output | track actual block ends, bounds-check member ranges, transformed-member regression test |
+| B20 | `codec.rs`, `model/sse_apm.rs` | Slow/bit blocks rebuilt `SseApmCascade` per literal byte (6,144 allocations + ~384 KiB zeroing each) and the SSE context was asymmetric | one cascade per block behind `FLAG_PERSISTENT_CASCADE`; legacy per-byte path retained for old files; `QuantTable` flattened to `Vec<f32>`; legacy fixture test |
 
 ### Findings
 
@@ -161,20 +162,20 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
   +4.5/+0.94/+0.001. Random access belongs to an LZ tier, not the CM stack.
 - **32 MiB is a per-frame bound:** whole-file decode peaks are 65.6 MB (`-1`)
   and 105 MB (`-3`) on Silesia; `-3` encode peaked at 891 MB with 12 workers.
-- **Slow text is weak, not just slow:** on a 256 KiB text slice every bit-CM
-  stack lands at 0.558-0.672 ratio and ~0.010 MB/s, versus `-9` byte-CM at
-  0.442 / 4 MB/s. Baseline, PPM3, hybrid and PPMd+SSE differ by <0.1 pt, so
-  model choice is not the problem; the bit loop/mixer is. Reproduce with
+- **Slow text is still weak on ratio:** after B20, every bit-CM stack runs at
+  0.14-0.42 MB/s on a 256 KiB text slice (was ~0.01), but ratio stays
+  0.556-0.668 versus `-9` byte-CM at 0.442 / 4 MB/s. Baseline, hybrid and
+  PPMd+SSE differ by <0.2 pt, so model selection is not the lever; the
+  bit-coding framework is. Reproduce with
   `cargo run --release --bin stack_probe -- FILE`.
-- **Root cause of the Slow slowdown:** `encode_block_with_matches` and
-  `decode_block` construct `SseApmCascade::new()` *inside the literal branch*
-  (`codec.rs:1195`, `codec.rs:1515`). That is 2,048 + 4,096 heap allocations
-  and ~384 KiB of zeroing **per literal byte**, because `QuantTable` is
-  `Vec<Vec<f32>>`. A 5 s profile attributes 67% of `compress_block` samples to
-  `SseApmCascade::new`. It also means SSE/APM never adapts, which is why `-19`
-  is worse than `-9`. The fix (hoist the cascade, flatten `QuantTable`) changes
-  the `-19` bitstream and needs a new method byte/container version to keep RCN1
-  readable.
+- **Slow slowdown fixed behind a flag:** the match encoder/decoder used to
+  rebuild `SseApmCascade` per literal byte (6,144 allocations + ~384 KiB
+  zeroing), and SSE/APM never adapted. New output now uses one cascade per block
+  (`FLAG_PERSISTENT_CASCADE`) and a flattened `QuantTable`; old containers keep
+  the legacy per-byte path. Measured: 256 KiB text 25 s -> 1.4 s, 1 MiB slice
+  106 s -> 8.3 s (~0.13 MB/s). Ratio is unchanged (0.510) and still worse than
+  `-9`, so the CPU-DoS is reduced (~13-18x) but not gone: a 4 MiB block still
+  takes ~30 s.
 - **Determinism holds:** 1/2/4/8/16 rayon threads and the serial fallback are
   byte-identical (`spikes/determinism.sh`).
 - **Library hygiene:** rayon and mimalloc are now `cli`-only.
@@ -183,12 +184,13 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
 
 `fuzz/fuzz_targets/decode.rs` (bounded decode, 8 MiB cap) found B17-B19 within
 one minute of the first run. After the fixes, 19,356 execs in 195 s were clean.
-A guarded run then produced a resource-exhaustion input: a 496-byte container
-with a 4 MiB `METHOD_EXEC` block keeps the bit decoder busy for minutes
-(`fuzz/artifacts` timeout; reproducer in `testdata/hostile/slow-decode.rcn`).
-`max_out` bounds memory, not CPU. The fuzz recipe uses `-timeout=10`; hosts must
-enforce a wall-clock deadline until the versioned Slow-path fix lands. The 24 h
-run is still pending; seeds and the four reproducers are checked in.
+A guarded run also produced resource-exhaustion inputs: a 496-byte container
+with a 4 MiB `METHOD_EXEC` block keeps the bit decoder busy for tens of seconds
+(`testdata/hostile/slow-decode.rcn`). `max_out` bounds memory, not CPU. B20 cut
+that by ~13-18x, but a 4 MiB block is still ~30 s, so untrusted callers must
+enforce a wall-clock deadline. Long fuzz runs use `-timeout=10
+-ignore_timeouts=1`; the slow reproducer stays out of the seed corpus. The 24 h
+run is still pending.
 
 ### Open
 

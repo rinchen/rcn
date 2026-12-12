@@ -280,8 +280,9 @@ reject v2 (`unsupported version`).
   on Silesia; the 32 MiB figure is a per-frame/range bound, not a whole-artifact
   one.
 - **No CPU bound:** a hostile but valid container can request a multi-MiB block
-  whose Slow-method decode runs at ~0.01 MB/s. `max_out` bounds memory, not
-  time; untrusted callers must enforce a wall-clock deadline per decode.
+  whose Slow-method decode runs at ~0.13 MB/s (was ~0.01 before the 2026-12
+  cascade fix). `max_out` bounds memory, not time; untrusted callers must enforce
+  a wall-clock deadline per decode.
 - **Determinism:** encoder output is identical for 1/2/4/8/16 rayon threads and
   for the serial fallback (`spikes/determinism.sh`).
 
@@ -292,7 +293,7 @@ reject v2 (`unsupported version`).
 | `codec` | `rcn` |
 | `codec_version` | `1` (RCN1) |
 | `profiles` | `-1` LZ (fast), `-3` LZ+byte-CM (ratio), `-9` hybrid (text) |
-| `do_not_use` | `-19` (0.0098 MB/s, worse ratio than `-9`) |
+| `do_not_use` | `-19` (~0.13 MB/s, worse ratio than `-9`) |
 | `frame_size` | not applicable (whole-artifact only) |
 | `max_out` | required from the caller; pass it to `decompress_bounded` |
 | `measured_baseline` | loses to `xz -9e`, whole-bundle `brotli -q11`, and `zstd -19 -D`; see [BENCHMARKS.md](BENCHMARKS.md) |
