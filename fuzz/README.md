@@ -6,7 +6,8 @@ are decoder defects rather than intentional decompression bombs.
 
 ```bash
 cargo install cargo-fuzz          # once
-cargo +nightly fuzz run decode -- -max_total_time=3600
+# -timeout=10: a crafted container must not spend minutes in one decode
+cargo +nightly fuzz run decode -- -max_total_time=3600 -timeout=10
 ```
 
 Seeds in `fuzz/corpus/decode/` cover valid wire/general containers plus crafted
