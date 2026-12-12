@@ -1,0 +1,125 @@
+{
+ "dict_size": 65536,
+ "objects": 5000,
+ "plain": 77124796,
+ "zstd19_dict": 21613828,
+ "zstd3_dict": 24280143,
+ "zstd19": 27393849,
+ "sample": {
+  "objects": 800,
+  "plain": 12519036,
+  "brotli": 4104839,
+  "xz": 4540792,
+  "gzip": 4726277
+ },
+ "rcn": {
+  "-1": {
+   "buckets": {
+    "1-4k": {
+     "kind": "small_bucket",
+     "mode": "-1",
+     "bucket": "1-4k",
+     "objects": 1682,
+     "bytes_in": 3669629,
+     "bytes_out": 2867313,
+     "ratio": 0.7814,
+     "p50_us": 15.458,
+     "p95_us": 25.167,
+     "p99_us": 28.542
+    },
+    "4-16k": {
+     "kind": "small_bucket",
+     "mode": "-1",
+     "bucket": "4-16k",
+     "objects": 1642,
+     "bytes_in": 14567564,
+     "bytes_out": 8255620,
+     "ratio": 0.5667,
+     "p50_us": 45.542,
+     "p95_us": 74.625,
+     "p99_us": 80.583
+    },
+    "16-64k": {
+     "kind": "small_bucket",
+     "mode": "-1",
+     "bucket": "16-64k",
+     "objects": 1676,
+     "bytes_in": 58887603,
+     "bytes_out": 24656896,
+     "ratio": 0.4187,
+     "p50_us": 136.75,
+     "p95_us": 238.25,
+     "p99_us": 253.584
+    }
+   },
+   "summary": {
+    "kind": "small_summary",
+    "mode": "-1",
+    "ops": "/Users/joey/repos/rcn/spikes/corpus/small/test/ops.bin",
+    "objects": 5000,
+    "runs": 1,
+    "bytes_in": 77124796,
+    "bytes_out": 35779829,
+    "ratio": 0.4639,
+    "p50_us": 45.458,
+    "p95_us": 211.083,
+    "p99_us": 243.584,
+    "dec_peak_mb": 0.125
+   }
+  },
+  "-3": {
+   "buckets": {
+    "1-4k": {
+     "kind": "small_bucket",
+     "mode": "-3",
+     "bucket": "1-4k",
+     "objects": 1682,
+     "bytes_in": 3669629,
+     "bytes_out": 2750540,
+     "ratio": 0.7495,
+     "p50_us": 512.791,
+     "p95_us": 962.875,
+     "p99_us": 1018.209
+    },
+    "4-16k": {
+     "kind": "small_bucket",
+     "mode": "-3",
+     "bucket": "4-16k",
+     "objects": 1642,
+     "bytes_in": 14567564,
+     "bytes_out": 7981034,
+     "ratio": 0.5479,
+     "p50_us": 2076.625,
+     "p95_us": 3808.459,
+     "p99_us": 4040.334
+    },
+    "16-64k": {
+     "kind": "small_bucket",
+     "mode": "-3",
+     "bucket": "16-64k",
+     "objects": 1676,
+     "bytes_in": 58887603,
+     "bytes_out": 28479934,
+     "ratio": 0.4836,
+     "p50_us": 8006.75,
+     "p95_us": 15234.125,
+     "p99_us": 15973.583
+    }
+   },
+   "summary": {
+    "kind": "small_summary",
+    "mode": "-3",
+    "ops": "/Users/joey/repos/rcn/spikes/corpus/small/test/ops.bin",
+    "objects": 5000,
+    "runs": 1,
+    "bytes_in": 77124796,
+    "bytes_out": 39211508,
+    "ratio": 0.5084,
+    "p50_us": 2074.041,
+    "p95_us": 13169.875,
+    "p99_us": 15592.917,
+    "dec_peak_mb": 1.6976
+   }
+  }
+ }
+}

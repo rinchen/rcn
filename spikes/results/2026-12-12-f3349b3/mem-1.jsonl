@@ -1,0 +1,6 @@
+{"kind":"env","cpu":"Apple M3 Pro","os":"macos","arch":"aarch64","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","commit":"f3349b3","dirty":true,"rayon_threads":12,"allocator":"counting","release":true}
+{"kind":"mem_file","mode":"-1","file":"dickens","bytes":10192446,"enc_peak_mb":28.2463,"dec_peak_mb":17.0674}
+{"kind":"mem_file","mode":"-1","file":"mozilla","bytes":51220480,"enc_peak_mb":60.6826,"dec_peak_mb":65.5514}
+{"kind":"mem_file","mode":"-1","file":"mr","bytes":9970564,"enc_peak_mb":35.4360,"dec_peak_mb":17.0003}
+{"kind":"mem_file","mode":"-1","file":"nci","bytes":33553445,"enc_peak_mb":26.5562,"dec_peak_mb":33.1480}
+{"kind":"mem_summary","mode":"-1","max_enc_peak_mb":60.6826,"max_dec_peak_mb":65.5514}

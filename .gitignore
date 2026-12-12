@@ -29,3 +29,6 @@ corpus/
 
 # npm (markdownlint-cli2)
 node_modules/
+
+# generated spike corpora (regenerate with spikes/gen_corpus.py)
+spikes/corpus/
