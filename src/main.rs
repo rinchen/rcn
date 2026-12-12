@@ -164,6 +164,9 @@ enum Cmd {
         /// Use Slow bit CM (level -19).
         #[arg(long)]
         slow: bool,
+        /// Emit JSONL: one env record, one per file, one summary.
+        #[arg(long)]
+        json: bool,
     },
     /// Run the library test suite and report PASS/FAIL.
     SelfTest,
@@ -201,6 +204,7 @@ fn run() -> Result<(), String> {
             wire,
             general,
             slow,
+            json,
         } => cmd_bench(
             &corpus,
             vs.as_deref(),
@@ -210,6 +214,7 @@ fn run() -> Result<(), String> {
             wire,
             general,
             slow,
+            json,
         ),
         Cmd::SelfTest => cmd_selftest(),
     }
@@ -459,6 +464,7 @@ fn cmd_bench(
     wire: bool,
     general: bool,
     slow: bool,
+    json: bool,
 ) -> Result<(), String> {
     if !corpus.is_dir() {
         return Err(format!(
@@ -487,11 +493,20 @@ fn cmd_bench(
         None
     };
     let mode = resolve_engine(level, mode_from_flag)?;
-    println!(
-        "{:<28} {:>10} {:>10} {:>9} {:>11} {:>11}",
-        "name", "orig_kb", "comp_kb", "ratio%", "cmp_MBps", "dec_MBps"
-    );
-    println!("{}", "-".repeat(82));
+    if json {
+        println!("{}", bench_env_json());
+    } else {
+        println!(
+            "{:<28} {:>10} {:>10} {:>9} {:>11} {:>11}",
+            "name", "orig_kb", "comp_kb", "ratio%", "cmp_MBps", "dec_MBps"
+        );
+        println!("{}", "-".repeat(82));
+    }
+    let mut sum_in = 0usize;
+    let mut sum_out = 0usize;
+    let mut sum_enc_ms = 0.0f64;
+    let mut sum_dec_ms = 0.0f64;
+    let mut dec_us: Vec<f64> = Vec::new();
 
     let mut entries: Vec<_> = fs::read_dir(corpus)
         .map_err(|e| format!("read dir {}: {e}", corpus.display()))?
@@ -535,14 +550,55 @@ fn cmd_bench(
         let ratio = compressed.len() as f64 / data.len() as f64 * 100.0;
         let enc_mbps = (data.len() as f64 / 1e6) / (enc_ms / 1000.0);
         let dec_mbps = (data.len() as f64 / 1e6) / (dec_ms / 1000.0);
+        sum_in += data.len();
+        sum_out += compressed.len();
+        sum_enc_ms += enc_ms;
+        sum_dec_ms += dec_ms;
+        dec_us.push(dec_ms * 1000.0);
+
+        let name = path.file_name().unwrap().to_string_lossy();
+        if json {
+            println!(
+                "{{\"kind\":\"bench\",\"mode\":\"{}\",\"file\":\"{}\",\"bytes_in\":{},\"bytes_out\":{},\"ratio\":{:.6},\"enc_mbps\":{:.4},\"dec_mbps\":{:.4},\"enc_us\":{:.1},\"dec_us\":{:.1}}}",
+                mode_arg_name(mode),
+                json_escape(&name),
+                data.len(),
+                compressed.len(),
+                compressed.len() as f64 / data.len() as f64,
+                enc_mbps,
+                dec_mbps,
+                enc_ms * 1000.0,
+                dec_ms * 1000.0
+            );
+        } else {
+            println!(
+                "{:<28} {:>10.1} {:>10.1} {:>8.1}% {:>11.2} {:>11.2}",
+                name, orig_kb, comp_kb, ratio, enc_mbps, dec_mbps
+            );
+        }
+    }
+
+    if json {
+        dec_us.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let pct = |p: f64| -> f64 {
+            if dec_us.is_empty() {
+                0.0
+            } else {
+                dec_us[((dec_us.len() - 1) as f64 * p).round() as usize]
+            }
+        };
         println!(
-            "{:<28} {:>10.1} {:>10.1} {:>8.1}% {:>11.2} {:>11.2}",
-            path.file_name().unwrap().to_string_lossy(),
-            orig_kb,
-            comp_kb,
-            ratio,
-            enc_mbps,
-            dec_mbps
+            "{{\"kind\":\"summary\",\"mode\":\"{}\",\"files\":{},\"bytes_in\":{},\"bytes_out\":{},\"ratio\":{:.6},\"enc_mbps\":{:.4},\"dec_mbps\":{:.4},\"p50_dec_us\":{:.1},\"p95_dec_us\":{:.1},\"p99_dec_us\":{:.1}}}",
+            mode_arg_name(mode),
+            dec_us.len(),
+            sum_in,
+            sum_out,
+            sum_out as f64 / sum_in.max(1) as f64,
+            sum_in as f64 / 1e6 / (sum_enc_ms / 1000.0),
+            sum_in as f64 / 1e6 / (sum_dec_ms / 1000.0),
+            pct(0.50),
+            pct(0.95),
+            pct(0.99)
         );
     }
 
@@ -550,6 +606,54 @@ fn cmd_bench(
         eprintln!("note: SOTA comparison is provided by scripts/bench_vs_sota.sh");
     }
     Ok(())
+}
+
+fn mode_arg_name(m: CodecMode) -> &'static str {
+    match m {
+        CodecMode::Slow => "-19",
+        CodecMode::Fast => "fast",
+        CodecMode::Hybrid => "-9",
+        CodecMode::Wire => "-1",
+        CodecMode::General => "-3",
+    }
+}
+
+fn json_escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn cmd_stdout(bin: &str, args: &[&str]) -> Option<String> {
+    Command::new(bin)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+fn bench_env_json() -> String {
+    let cpu = if cfg!(target_os = "macos") {
+        cmd_stdout("sysctl", &["-n", "machdep.cpu.brand_string"])
+    } else {
+        fs::read_to_string("/proc/cpuinfo").ok().and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("model name"))
+                .and_then(|l| l.split(':').nth(1))
+                .map(|v| v.trim().to_string())
+        })
+    }
+    .unwrap_or_else(|| "unknown".to_string());
+    let dirty = cmd_stdout("git", &["status", "--porcelain"]).is_some_and(|s| !s.trim().is_empty());
+    format!(
+        "{{\"kind\":\"env\",\"version\":\"{}\",\"os\":\"{}\",\"arch\":\"{}\",\"cpu\":\"{}\",\"rustc\":\"{}\",\"commit\":\"{}\",\"dirty\":{}}}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        json_escape(&cpu),
+        json_escape(&cmd_stdout("rustc", &["-V"]).unwrap_or_else(|| "unknown".into())),
+        json_escape(&cmd_stdout("git", &["rev-parse", "--short", "HEAD"]).unwrap_or_else(|| "unknown".into())),
+        dirty
+    )
 }
 
 fn cmd_selftest() -> Result<(), String> {
