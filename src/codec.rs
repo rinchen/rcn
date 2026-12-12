@@ -549,61 +549,66 @@ where
 
     #[cfg(feature = "rayon")]
     {
-    let parallel_idxs: Vec<usize> = segments
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, _, _, kind))| {
-            if mode == CodecMode::Wire {
-                return true;
-            }
-            !use_slow_for(*kind)
-                && matches!(
-                    kind,
-                    crate::classify::BlockKind::Text | crate::classify::BlockKind::Random
-                )
-        })
-        .map(|(i, _)| i)
-        .collect();
+        let parallel_idxs: Vec<usize> = segments
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, _, kind))| {
+                if mode == CodecMode::Wire {
+                    return true;
+                }
+                !use_slow_for(*kind)
+                    && matches!(
+                        kind,
+                        crate::classify::BlockKind::Text | crate::classify::BlockKind::Random
+                    )
+            })
+            .map(|(i, _)| i)
+            .collect();
 
-    if mode == CodecMode::Wire && !parallel_idxs.is_empty() {
-        // Wire blocks are independent. Reuse per-worker tables instead of
-        // allocating and zeroing 2 MiB of hash state per block.
-        let parallel_out: Vec<(usize, (Vec<u8>, u8, usize))> = parallel_idxs
-            .par_iter()
-            .map_init(crate::wire::WireScratch::new, |scratch, &i| {
-                let (mi, start, end, _) = segments[i];
-                (i, encode_block_wire_scratch(&bufs[mi][start..end], scratch))
-            })
-            .collect();
-        for (i, r) in parallel_out {
-            encoded[i] = Some(r);
+        if mode == CodecMode::Wire && !parallel_idxs.is_empty() {
+            // Wire blocks are independent. Reuse per-worker tables instead of
+            // allocating and zeroing 2 MiB of hash state per block.
+            let parallel_out: Vec<(usize, (Vec<u8>, u8, usize))> = parallel_idxs
+                .par_iter()
+                .map_init(crate::wire::WireScratch::new, |scratch, &i| {
+                    let (mi, start, end, _) = segments[i];
+                    (i, encode_block_wire_scratch(&bufs[mi][start..end], scratch))
+                })
+                .collect();
+            for (i, r) in parallel_out {
+                encoded[i] = Some(r);
+            }
+        } else if parallel_idxs.len() >= 2 {
+            let dict_ref = global_dict.as_ref();
+            let parallel_out: Vec<(usize, (Vec<u8>, u8, usize))> = parallel_idxs
+                .par_iter()
+                .map(|&i| {
+                    let (mi, start, end, kind) = segments[i];
+                    let mut hist = Vec::new();
+                    let r = encode_block_fastish(
+                        mode,
+                        &bufs[mi][start..end],
+                        kind,
+                        dict_ref,
+                        &mut hist,
+                    );
+                    (i, r)
+                })
+                .collect();
+            for (i, r) in parallel_out {
+                encoded[i] = Some(r);
+            }
+        } else if let Some(&i) = parallel_idxs.first() {
+            let (mi, start, end, kind) = segments[i];
+            let mut hist = Vec::new();
+            encoded[i] = Some(encode_block_fastish(
+                mode,
+                &bufs[mi][start..end],
+                kind,
+                global_dict.as_ref(),
+                &mut hist,
+            ));
         }
-    } else if parallel_idxs.len() >= 2 {
-        let dict_ref = global_dict.as_ref();
-        let parallel_out: Vec<(usize, (Vec<u8>, u8, usize))> = parallel_idxs
-            .par_iter()
-            .map(|&i| {
-                let (mi, start, end, kind) = segments[i];
-                let mut hist = Vec::new();
-                let r =
-                    encode_block_fastish(mode, &bufs[mi][start..end], kind, dict_ref, &mut hist);
-                (i, r)
-            })
-            .collect();
-        for (i, r) in parallel_out {
-            encoded[i] = Some(r);
-        }
-    } else if let Some(&i) = parallel_idxs.first() {
-        let (mi, start, end, kind) = segments[i];
-        let mut hist = Vec::new();
-        encoded[i] = Some(encode_block_fastish(
-            mode,
-            &bufs[mi][start..end],
-            kind,
-            global_dict.as_ref(),
-            &mut hist,
-        ));
-    }
     }
 
     // Phase 2: serial encode for Slow blocks and Fast Binary/Exec (match hist).
@@ -1364,7 +1369,9 @@ fn decode_block(
     match_hist: &[u8],
     persistent: bool,
 ) -> Result<Vec<u8>> {
-    decode_block_with_matches(comp, orig_len, models, mixer, lzp_idx, match_hist, persistent)
+    decode_block_with_matches(
+        comp, orig_len, models, mixer, lzp_idx, match_hist, persistent,
+    )
 }
 
 fn decode_block_plain(
@@ -1629,10 +1636,7 @@ pub fn decompress_archive(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
 /// # Errors
 ///
 /// As [`decompress_archive`], plus [`RcnError::LimitExceeded`].
-pub fn decompress_archive_bounded(
-    data: &[u8],
-    max_out: usize,
-) -> Result<Vec<(String, Vec<u8>)>> {
+pub fn decompress_archive_bounded(data: &[u8], max_out: usize) -> Result<Vec<(String, Vec<u8>)>> {
     decompress_impl(data, &mut build_stack_for_kind, max_out)
 }
 

@@ -309,19 +309,11 @@ pub fn read_members(
             crate::error::RcnError::InvalidContainer("member name is not UTF-8".into())
         })?;
         validate_member_name(name)?;
-        let first_block = u32::from_le_bytes([
-            data[off],
-            data[off + 1],
-            data[off + 2],
-            data[off + 3],
-        ]);
+        let first_block =
+            u32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]);
         off += 4;
-        let num_blocks = u32::from_le_bytes([
-            data[off],
-            data[off + 1],
-            data[off + 2],
-            data[off + 3],
-        ]);
+        let num_blocks =
+            u32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]);
         off += 4;
         members.push(Member {
             name: name.to_string(),
