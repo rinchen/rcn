@@ -16,7 +16,9 @@ Notes from the same pass:
 
 - `rcn -3` beats *per-file* `brotli -q11` by 11.7% on bundles, but a site bundle is
   published as one cold artifact, so whole-bundle brotli is the fair baseline.
-- `-9` on binary/Exec blocks is effectively unusable (0.03 MB/s class).
+- `-9` on binary/Exec blocks was effectively unusable (0.03 MB/s class). After
+  B20 it is ~0.3 MB/s on a 1 MiB `ooffice` slice (ratio 0.650 vs `-3` 0.520), so
+  it is faster but still not competitive; `-3` remains the binary choice.
 - `-19` is not usable at all on text: after the 2026-12 persistent-cascade fix
   a 1 MiB `dickens` slice measures **0.13 MB/s** and **51.0% ratio** (it was
   0.0098 MB/s before), versus `-9` at 4.0 MB/s / 40.1%. On a 2.9 MB site bundle

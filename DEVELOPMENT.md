@@ -175,7 +175,8 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
   the legacy per-byte path. Measured: 256 KiB text 25 s -> 1.4 s, 1 MiB slice
   106 s -> 8.3 s (~0.13 MB/s). Ratio is unchanged (0.510) and still worse than
   `-9`, so the CPU-DoS is reduced (~13-18x) but not gone: a 4 MiB block still
-  takes ~30 s.
+  takes ~30 s. `-9` on binary/Exec (same bit decoder) went from ~0.03 MB/s to
+  ~0.3 MB/s on a 1 MiB `ooffice` slice (ratio 0.650 vs `-3` 0.520).
 - **Determinism holds:** 1/2/4/8/16 rayon threads and the serial fallback are
   byte-identical (`spikes/determinism.sh`).
 - **Library hygiene:** rayon and mimalloc are now `cli`-only.
