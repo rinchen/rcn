@@ -1,6 +1,8 @@
 # Rcn measured benches
 
-## 2026-12-12 status: full-Silesia and P2P measurements (rcn 1.4.0)
+## 2026-12-12 status: full-Silesia and P2P measurements
+
+Codec **1.4.0** (`CODEC_VERSION`).
 
 The Canterbury-only numbers below predate the full-Silesia and P2P-workload
 measurements and should not be read as general wins. Reference host: Apple
@@ -107,7 +109,7 @@ Byte CM + DP-LZP, no BWT trials under 1 MiB.
 | json | 478.5 | 0.5 | 1.2 | 48.4 |
 
 `-3` wins ratio against `gzip -9` on every headline file. Its remaining gap is
-encode speed (see the [README](README.md#scorecards)).
+encode speed (see the [README](README.md#historical-scorecards-2026-12-03-130)).
 
 ## Level `-9` (`--mode hybrid`, default)
 

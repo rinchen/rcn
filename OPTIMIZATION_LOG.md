@@ -1,7 +1,11 @@
 # Rcn Optimization Opportunity Log
 
+> Historical planning log (pre-1.4). Current measured status:
+> [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements)
+> and the README status block. Test count: `cargo test --release` (233).
+
 Last updated: 2026-12-03
-Test status: see `cargo test --lib` (213; with or without `no_avx2`)
+Test status: 233 (`cargo test --release`; 2026-12-12)
 Headline benches: W1–W7 on 2026-09-11; levels `-1`/`-3` + dual scorecards 2026-09-12 (README).
 
 Human-readable TODO, A/B history, and CI notes: [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -107,7 +111,7 @@ Ideas from an external list that **collide with closed ticket IDs**. Status vs t
 
 `--mode hybrid` is default after clearing `zstd -19` on **all** headline files
 (2026-09-11 W1–W7 refresh): dickens 26.5%, webster 20.1%, nci 4.99%, mr 27.3%,
-json 0.1%. Scorecard: [README.md](README.md#scorecards). Numbers: [BENCHMARKS.md](BENCHMARKS.md).
+json 0.1%. Scorecard: [README.md](README.md#historical-scorecards-2026-12-03-130). Numbers: [BENCHMARKS.md](BENCHMARKS.md).
 
 ---
 

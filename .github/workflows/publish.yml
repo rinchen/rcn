@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: "Tag to publish (e.g. v0.1.2)"
+        description: "Tag to publish (e.g. v1.4.0)"
         required: true
         type: string
     secrets:
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to publish (e.g. v0.1.2)"
+        description: "Tag to publish (e.g. v1.4.0)"
         required: true
         type: string
 

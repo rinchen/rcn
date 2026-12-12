@@ -43,7 +43,7 @@ set, and wire decode went from ~50 to 200–665 MB/s. Scorecards regenerated fro
 | `-9` | Archive (default): hybrid Fast Text + Slow Binary | `zstd -19` (stretch: xz, brotli) |
 | `-19` | Experimental: Slow bit CM on every block | none; measured worse than `-3`/`-9` |
 
-CLI aliases: `--level 1` / `-1`, `3` / `-3`, `9` / `-9`, `19` / `-19`.
+CLI aliases: `-L -1` / `--level 1`, `-L -3` / `3`, `-L -9` / `9`, `-L -19` / `19`.
 `--mode hybrid|slow|fast|wire|general` remains. Default is **`-9` / hybrid**.
 
 One setting cannot beat `lz4`/`zstd -1` on speed **and** `xz`/`brotli` on
@@ -139,7 +139,7 @@ discard based on dual-axis scorecards.
 | `--level 1` / `--mode wire` | `-1` | Position-chain LZ77 (64 KiB window, 12-deep chain, lazy match, reused scratch) + optional order-0 rANS. Copy if the block does not shrink. |
 | `--level 3` / `--mode general` | `-3` | Byte CM + DP-LZP; no BWT/XWRT trials; Exec still uses E8E9. |
 | `--level 9` / `--mode hybrid` (default) | `-9` | Fast byte CM on Text/Random; Slow bit CM + DP-LZP on Binary/Exec. |
-| `--level 19` / `--mode slow` | `-19` | Bit-level CM with a two-level 16k-bank mixer on every block. |
+| `--level 19` / `--mode slow` | `-19` | Bit-level CM on every block; experimental (slower and larger than `-3`/`-9` on measured corpora). |
 | `--mode fast` | (not numbered) | Byte CM **with** BWT trials on every block. |
 
 Input is split into variable-size blocks by data type. Each block is classified
@@ -271,7 +271,7 @@ plus a member table after the optional global dict so decompress can restore
 the original file or folder paths.
 
 RCN1 v1 remains readable. Unknown methods fail closed. New engines add method
-bytes; they do not change the header or block-entry layout. Old decoders
+bytes; they do not change the header or block-entry layout. Pre-v2 decoders
 reject v2 (`unsupported version`). Codec 1.4 marks bit-model blocks with
 container flag bit 1; see the compatibility table below.
 

@@ -1,12 +1,12 @@
 .\" SPDX-License-Identifier: MIT
-.TH RCN 1 "September 2026" "rcn 0.2.1" "User Commands"
+.TH RCN 1 "2026-12-12" "rcn 1.4.0" "User Commands"
 .SH NAME
 rcn \- leveled compressor (ratio and compress speed vs each peer class)
 .SH SYNOPSIS
 .B rcn
 [\fIOPTIONS\fR]
 .I COMMAND
-...
+\&...
 .PP
 .B rcn compress
 [\fIOPTIONS\fR]
@@ -41,7 +41,12 @@ vs
 .B zstd \-19
 ;
 .B \-19
-vs archival peers.
+is experimental and measured slower and larger than
+.B \-3
+and
+.B \-9
+on the project corpora. Measured results are in BENCHMARKS.md in the source
+tree; no level is guaranteed to win its peer class.
 It stages hash-chain LZ, BWT, LZP, and online logistic mixing, then
 entropy-codes with rANS into a .rcn (RCN1) container.
 .PP
@@ -84,7 +89,7 @@ Compression level:
 .BR 9
 (hybrid, default),
 .BR 19
-(slow bit CM). Negative aliases
+(slow bit CM; experimental). Negative aliases
 .BR \-1 , \-3 , \-9 , \-19
 are accepted.
 .TP
@@ -129,7 +134,9 @@ an existing path.
 .RE
 .TP
 .B bench
-Benchmark rcn over every file in a corpus directory (timing and ratio).
+Benchmark rcn over every file in a corpus directory (table by default,
+JSONL with
+.BR \-\-json ).
 .RS
 .TP
 .I CORPUS
@@ -160,6 +167,10 @@ Use the level \-3 general engine.
 .TP
 .B \-\-slow
 Use Slow bit CM (level \-19).
+.TP
+.B \-\-json
+Emit JSONL: one env record, one per file (bytes, ratio, throughput,
+timing), and a summary with per-file decode percentiles.
 .RE
 .TP
 .B self-test
@@ -197,6 +208,7 @@ Compress at level \-1:
 .RS
 .nf
 rcn compress \-\-level 1 input.bin output.rcn
+rcn compress \-L \-1 input.bin output.rcn
 .fi
 .RE
 .PP
@@ -231,7 +243,8 @@ Bench a corpus directory:
 .RS
 .nf
 rcn bench path/to/corpus
-rcn bench \-\-level 3 path/to/corpus
+rcn bench \-L \-3 path/to/corpus
+rcn bench \-\-wire \-\-json path/to/corpus
 .fi
 .RE
 .PP

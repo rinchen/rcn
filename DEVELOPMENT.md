@@ -5,10 +5,11 @@ For product overview and win/lose charts, see [README.md](README.md).
 Measured numbers: [BENCHMARKS.md](BENCHMARKS.md).
 Ticket tables also live in [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md).
 
-Last updated: 2026-12-03. Test status: 213 green (`cargo test --lib`, ~4 s after
-the segmentation fix). Headline benches: W1–W7 on 2026-09-11; levels `-1`/`-3` +
-dual scorecards on 2026-09-12; T1–T3 2026-11-03; correctness + wire/entropy pass
-on 2026-12-03 (see [BENCHMARKS.md](BENCHMARKS.md)).
+Last updated: 2026-12-12. Test status: 233 green (`cargo test --release`).
+Headline benches: W1–W7 on 2026-09-11; levels `-1`/`-3` + dual scorecards on
+2026-09-12; T1–T3 2026-11-03; correctness + wire/entropy pass on 2026-12-03;
+P2P measurement + hardening pass on 2026-12-12 (see
+[BENCHMARKS.md](BENCHMARKS.md) and the status block in README).
 
 ---
 
@@ -62,8 +63,9 @@ default on x86_64. Apple Silicon (arm64) uses NEON `walk_dist` by default.
 AVX2↔scalar and NEON↔scalar bit-identity are covered by unit tests.
 
 ```bash
-cargo test --lib
-cargo test --lib --features no_avx2       # CI-like scalar path (libsais still on by default)
+cargo test --release                      # lib + integration tests (+ RCN1 fixture)
+cargo test --features no_avx2             # CI-like scalar path
+cargo build --all-targets                 # catches bench/example signature breaks
 cargo build --profile release-prof        # symbols for sample/Instruments
 rcn self-test                             # wraps cargo test --lib
 ```
@@ -88,7 +90,7 @@ cargo pgo optimize -- --release --bin rcn
 ```
 
 `bwt_libsais` is now a **default** feature (W7); disable with
-`--no-default-features --features two_pass` if needed.
+`--no-default-features --features cli` (keeps rayon/mimalloc) if needed.
 
 **Status:** PGO build verified working on Apple Silicon (stable-aarch64-apple-darwin).
 The `llvm-profdata` binary in the rustup toolchain resolves the previous
@@ -96,8 +98,10 @@ Apple llvm-profdata v10 vs Rust profraw v11 mismatch (T4 — unblocked).
 
 ## Dual-axis backlog (2026-09-12)
 
+> Historical v1.3 planning notes; superseded by the 2026-12-12 verdict.
+
 North star is no longer ratio-only. Each level must beat its peer class on
-**ratio and compress MB/s**. See [README.md](README.md#goal).
+**ratio and compress MB/s**. See [README.md](README.md#historical-goal-130-canterbury-5-file-set).
 
 | Level | Status on headline set |
 |------:|------------------------|
@@ -137,8 +141,9 @@ the proposed RCN2 format. Corpora and raw data: `spikes/results/`.
 | Silesia archive | `-3` 29.39% | `xz -9e` 22.86% | lose |
 
 The only win is against *per-file* brotli on bundles (−11.7%), which is not the
-baseline for a single-file artifact. `-19` is unusable: 0.0098 MB/s and 51.0%
-on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
+baseline for a single-file artifact. `-19` is not competitive: after B20 it is
+0.13 MB/s and 51.0% on a 1 MiB text slice (was 0.0098), versus `-9` at 4.0 MB/s
+/ 40.1%.
 
 ### Versioning
 
@@ -207,20 +212,14 @@ enforce a wall-clock deadline. Long fuzz runs use `-timeout=10
 ### Open
 
 - 24 h `cargo-fuzz` run against `fuzz/fuzz_targets/decode.rs`.
-- Lane C ratio research only, and only after the versioned Slow-path fix:
-  hoist the SSE/APM cascade and flatten `QuantTable` behind a new method byte
-  (est. 2-3 d). `-19` is currently 0.01 MB/s and worse than `-3`/`-9`.
+- Lane C ratio research only: start with the bit-coding framework's ratio
+  ceiling (the stack probe shows model choice changes <0.2 pt), not the cascade.
+  `-19` is 0.13 MB/s after B20 and still worse than `-3`/`-9`. Time-boxed; no
+  lane attached.
 
 ---
 
 ## 2026-12-03 correctness + wire/entropy pass
-
-### Versioning
-
-Crate **1.4.0** (`CODEC_VERSION`). Container layout stays v1/v2; 1.4 bit-model
-containers set flag bit 1 (persistent cascade). 1.4 decoders read 1.0-1.3
-files; 1.3 decoders fail closed on 1.4 bit-model files. The new error variants
-and `decompress_bounded` are part of this release.
 
 ### Bugs fixed
 
