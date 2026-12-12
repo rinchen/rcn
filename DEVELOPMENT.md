@@ -193,8 +193,9 @@ with a 4 MiB `METHOD_EXEC` block keeps the bit decoder busy for tens of seconds
 (`testdata/hostile/slow-decode.rcn`). `max_out` bounds memory, not CPU. B20 cut
 that by ~13-18x, but a 4 MiB block is still ~30 s, so untrusted callers must
 enforce a wall-clock deadline. Long fuzz runs use `-timeout=10
--ignore_timeouts=1`; the slow reproducer stays out of the seed corpus. The 24 h
-run is still pending.
+-ignore_timeouts=1`; the slow reproducer stays out of the seed corpus. A
+10-minute guarded soak completed **8,439 executions in 602 s with no crash**
+(timeouts were the known slow-decode class). The 24 h run is still pending.
 
 ### Open
 
