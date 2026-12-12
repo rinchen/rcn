@@ -183,7 +183,12 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
 
 `fuzz/fuzz_targets/decode.rs` (bounded decode, 8 MiB cap) found B17-B19 within
 one minute of the first run. After the fixes, 19,356 execs in 195 s were clean.
-The 24 h run is still pending; seeds and the three reproducers are checked in.
+A guarded run then produced a resource-exhaustion input: a 496-byte container
+with a 4 MiB `METHOD_EXEC` block keeps the bit decoder busy for minutes
+(`fuzz/artifacts` timeout; reproducer in `testdata/hostile/slow-decode.rcn`).
+`max_out` bounds memory, not CPU. The fuzz recipe uses `-timeout=10`; hosts must
+enforce a wall-clock deadline until the versioned Slow-path fix lands. The 24 h
+run is still pending; seeds and the four reproducers are checked in.
 
 ### Open
 

@@ -13,3 +13,4 @@
 !rans32-run-base-overflow.rcn
 !side-stream-oom.rcn
 !member-range-panic.rcn
+!slow-decode.rcn

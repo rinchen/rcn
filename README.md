@@ -279,6 +279,9 @@ reject v2 (`unsupported version`).
 - **Memory:** whole-artifact decode peaked at 65.6 MB (`-1`) and 105 MB (`-3`)
   on Silesia; the 32 MiB figure is a per-frame/range bound, not a whole-artifact
   one.
+- **No CPU bound:** a hostile but valid container can request a multi-MiB block
+  whose Slow-method decode runs at ~0.01 MB/s. `max_out` bounds memory, not
+  time; untrusted callers must enforce a wall-clock deadline per decode.
 - **Determinism:** encoder output is identical for 1/2/4/8/16 rayon threads and
   for the serial fallback (`spikes/determinism.sh`).
 
