@@ -133,7 +133,7 @@ the proposed RCN2 format. Corpora and raw data: `spikes/results/`.
 | lane | rcn best | fair baseline | result |
 |---|---|---|---|
 | small objects (1–64 KiB) | `-1` 46.39% | `zstd -19 -D` 28.02% | lose |
-| `.pwb` bundles (single frame) | `-3` 18.48% | whole-bundle `brotli -q11` 14.29% | lose |
+| Site bundles (single frame) | `-3` 18.48% | whole-bundle `brotli -q11` 14.29% | lose |
 | Silesia archive | `-3` 29.39% | `xz -9e` 22.86% | lose |
 
 The only win is against *per-file* brotli on bundles (−11.7%), which is not the
@@ -150,6 +150,9 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
 | B14 | `main.rs` | `-L -1` / `-L -3` rejected by clap | `allow_hyphen_values` |
 | B15 | `container.rs` | `read_members` allocated from an unvalidated `u32` count (6-byte file → ~128 GiB request) | bound count by remaining bytes |
 | B16 | `codec.rs` | whole-artifact decode had no output bound | `decompress_bounded` / `decompress_archive_bounded`, `LimitExceeded` |
+| B17 | `entropy/byterans.rs` | interleaved rANS `run_base` sum and `lane_advance` arithmetic overflowed on hostile input; a truncated run could renormalize zeros forever | checked/wrapping arithmetic, bounded renormalization |
+| B18 | `bytecodec.rs`, `codec.rs`, `side_fse.rs`, `wire.rs` | attacker-controlled run count and side-stream length prefix asked for ~21 GiB; match runs could overrun the output | run count/length/distance validation, bounded side-stream decode, capped preallocation |
+| B19 | `codec.rs` | v2 member slicing used `orig_len` (the *transformed* length for BWT/split blocks) and could index past the decoded output | track actual block ends, bounds-check member ranges, transformed-member regression test |
 
 ### Findings
 
@@ -162,10 +165,15 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
   byte-identical (`spikes/determinism.sh`).
 - **Library hygiene:** rayon and mimalloc are now `cli`-only.
 
+### Fuzzing
+
+`fuzz/fuzz_targets/decode.rs` (bounded decode, 8 MiB cap) found B17-B19 within
+one minute of the first run. After the fixes, 19,356 execs in 195 s were clean.
+The 24 h run is still pending; seeds and the three reproducers are checked in.
+
 ### Open
 
-- 24 h `cargo-fuzz` run against `fuzz/fuzz_targets/decode.rs` (target exists;
-  not yet run).
+- 24 h `cargo-fuzz` run against `fuzz/fuzz_targets/decode.rs`.
 - Lane C ratio research only, and only after auditing the Slow text stack:
   `-19` is both slower and worse than `-3`/`-9`.
 

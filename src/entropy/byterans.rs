@@ -444,7 +444,7 @@ impl<'a> RansByteDecoder32<'a> {
     /// Returns `()` if the stream can't hold the header (4 + 128 + 128 bytes).
     pub fn new(data: &'a [u8], total: usize) -> Result<Self, ()> {
         const HDR: usize = 4 + RANS32_LANES * 4 * 2;
-        if data.len() < HDR {
+        if data.len() < HDR || data.len() > u32::MAX as usize {
             return Err(());
         }
         let stored = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
@@ -462,10 +462,15 @@ impl<'a> RansByteDecoder32<'a> {
             *rl = u32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]);
         }
         let mut run_base = [0u32; RANS32_LANES];
-        let mut base = (4 + RANS32_LANES * 4 * 2) as u32;
+        let mut base = HDR as u32;
         for i in 0..RANS32_LANES {
             run_base[i] = base;
-            base += run_len[i];
+            // Hostile input controls run_len; a wrapped sum could point lanes
+            // at arbitrary offsets (or loop) instead of failing closed.
+            let Some(next) = base.checked_add(run_len[i]) else {
+                return Err(());
+            };
+            base = next;
         }
         if (base as usize) > data.len() {
             return Err(());
@@ -483,7 +488,7 @@ impl<'a> RansByteDecoder32<'a> {
     /// Number of symbols remaining.
     #[must_use]
     pub fn remaining(&self) -> usize {
-        self.total - self.next
+        self.total.saturating_sub(self.next)
     }
 
     /// Current `state & (SCALE-1)` for every lane — the 12-bit cumulative
@@ -505,23 +510,25 @@ impl<'a> RansByteDecoder32<'a> {
     /// known: inverse encode step, then renorm from the lane's own run.
     #[inline]
     pub fn lane_advance(&mut self, lane: usize, freq: u32, cum: u32) {
-        self.next += 1;
+        self.next = self.next.saturating_add(1);
         let st = &mut self.states[lane];
         let cdf = *st & (BYTE_SCALE - 1);
-        *st = freq * (*st >> 12) + (cdf - cum);
+        // Untrusted state/freq/cum can violate the rANS invariant; CRC rejects
+        // the garbage, but a panic or an infinite renorm loop is not acceptable.
+        *st = freq
+            .wrapping_mul(*st >> 12)
+            .wrapping_add(cdf.wrapping_sub(cum));
         if *st < BYTE_L {
             // Renorm reads bytes from this lane's run at its own cursor.
             let mut base = self.run_base[lane] as usize;
             let rem = &mut self.run_rem[lane];
             while *st < BYTE_L {
-                let byte = if *rem > 0 {
-                    let b = self.data.get(base).copied().unwrap_or(0);
-                    base += 1;
-                    *rem -= 1;
-                    b
-                } else {
-                    0
-                };
+                if *rem == 0 {
+                    break;
+                }
+                let byte = self.data.get(base).copied().unwrap_or(0);
+                base += 1;
+                *rem -= 1;
                 *st = (*st << 8) | u32::from(byte);
             }
             self.run_base[lane] = base as u32;

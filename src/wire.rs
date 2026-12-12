@@ -226,8 +226,12 @@ pub fn decompress(src: &[u8], orig_len: usize) -> Result<Vec<u8>> {
             } else {
                 side_fse::FLAG_RAW
             };
-            side_fse::unpack_side_stream(flag, &src[1..])
-                .map_err(|()| RcnError::corrupt_block("wire: token entropy"))?
+            side_fse::unpack_side_stream(
+                flag,
+                &src[1..],
+                orig_len.saturating_mul(8).max(1024),
+            )
+            .map_err(|()| RcnError::corrupt_block("wire: token entropy"))?
         }
         other => {
             return Err(RcnError::corrupt_block(format!(

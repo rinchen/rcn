@@ -839,10 +839,21 @@ pub fn decompress_block_with_matches(
             "byte match side-stream truncated".into(),
         ));
     }
-    let raw_side = side_fse::unpack_side_stream(flag, &comp[payload_start..payload_end])
-        .map_err(|()| RcnError::CorruptBlock("corrupt byte match side-stream entropy".into()))?;
+    // Each run covers at least one output byte, so there can never be more
+    // runs than bytes. This also bounds the pre-allocation below.
+    if num_runs > orig_len {
+        return Err(RcnError::CorruptBlock(
+            "more byte match runs than output bytes".into(),
+        ));
+    }
+    let raw_side = side_fse::unpack_side_stream(
+        flag,
+        &comp[payload_start..payload_end],
+        orig_len.saturating_mul(8).max(1024),
+    )
+    .map_err(|()| RcnError::CorruptBlock("corrupt byte match side-stream entropy".into()))?;
 
-    let mut runs: Vec<ByteMatchRun> = Vec::with_capacity(num_runs);
+    let mut runs: Vec<ByteMatchRun> = Vec::with_capacity(num_runs.min(4096));
     let mut prev_pos: usize = 0;
     let mut offset = 0usize;
     for _ in 0..num_runs {
@@ -856,7 +867,17 @@ pub fn decompress_block_with_matches(
         let (dist, new_offset) = read_varint(&raw_side, offset)
             .ok_or_else(|| RcnError::CorruptBlock("truncated byte match record (dist)".into()))?;
         offset = new_offset;
-        let pos = prev_pos.wrapping_add(delta_pos);
+        let pos = prev_pos.checked_add(delta_pos).ok_or_else(|| {
+            RcnError::CorruptBlock("byte match position overflow".into())
+        })?;
+        if pos >= orig_len || len == 0 || len > orig_len - pos {
+            return Err(RcnError::CorruptBlock("invalid byte match run".into()));
+        }
+        if dist == 0 || dist > orig_len.saturating_add(match_hist.len()) {
+            return Err(RcnError::CorruptBlock(
+                "byte match distance out of range".into(),
+            ));
+        }
         prev_pos = pos;
         runs.push(ByteMatchRun { pos, len, dist });
     }

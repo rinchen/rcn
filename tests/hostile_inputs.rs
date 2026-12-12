@@ -91,6 +91,37 @@ fn crafted_headers_fail_closed() {
 }
 
 #[test]
+fn fuzz_rans32_run_base_overflow_fails_closed() {
+    // Found by cargo-fuzz: `run_len` sums overflowed and lane_advance could
+    // renormalize forever. Must return an error, never panic or hang.
+    let data = include_bytes!("../testdata/hostile/rans32-run-base-overflow.rcn");
+    assert!(decompress_bounded(data, 1 << 20).is_err());
+    assert!(decompress_archive_bounded(data, 1 << 20).is_err());
+}
+
+#[test]
+fn fuzz_side_stream_oom_fails_closed() {
+    // Found by cargo-fuzz: an attacker-controlled run count and side-stream
+    // length prefix could ask for ~21 GiB. Must fail before allocating.
+    let data = include_bytes!("../testdata/hostile/side-stream-oom.rcn");
+    assert!(decompress_bounded(data, 1 << 20).is_err());
+    assert!(decompress_archive_bounded(data, 1 << 20).is_err());
+}
+
+#[test]
+fn fuzz_member_range_panic_fails_closed() {
+    // Found by cargo-fuzz: a member byte range could slice past the decoded
+    // output. It may now decode successfully; the requirement is no panic and
+    // no output above the cap.
+    let data = include_bytes!("../testdata/hostile/member-range-panic.rcn");
+    if let Ok(members) = decompress_archive_bounded(data, 1 << 20) {
+        for (_, bytes) in members {
+            assert!(bytes.len() <= 1 << 20);
+        }
+    }
+}
+
+#[test]
 fn bounded_decode_rejects_oversize_and_accepts_exact() {
     let data = sample_input();
     let c = container(CodecMode::Wire);

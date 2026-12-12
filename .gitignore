@@ -21,7 +21,7 @@ target
 #.idea/
 
 # Benchmark corpora (fetched via Silesia download; ~70MB, not committed)
-corpus/
+/corpus/
 
 # Temporary local benchmark scratch
 .work/

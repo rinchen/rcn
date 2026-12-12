@@ -1422,11 +1422,20 @@ fn decode_block_with_matches(
             "match side-stream truncated".into(),
         ));
     }
-    let raw_side = side_fse::unpack_side_stream(flag, &comp[payload_start..payload_end])
-        .map_err(|()| RcnError::InvalidContainer("corrupt match side-stream entropy".into()))?;
+    if num_runs > orig_len {
+        return Err(RcnError::InvalidContainer(
+            "more match runs than output bytes".into(),
+        ));
+    }
+    let raw_side = side_fse::unpack_side_stream(
+        flag,
+        &comp[payload_start..payload_end],
+        orig_len.saturating_mul(8).max(1024),
+    )
+    .map_err(|()| RcnError::InvalidContainer("corrupt match side-stream entropy".into()))?;
 
     // Read all match records (varint-encoded delta positions).
-    let mut runs: Vec<MatchRun> = Vec::with_capacity(num_runs);
+    let mut runs: Vec<MatchRun> = Vec::with_capacity(num_runs.min(4096));
     let mut prev_pos: usize = 0;
     let mut offset = 0usize;
     for _ in 0..num_runs {
@@ -1440,7 +1449,17 @@ fn decode_block_with_matches(
         let (dist, new_offset) = read_varint(&raw_side, offset)
             .ok_or_else(|| RcnError::InvalidContainer("truncated match record (dist)".into()))?;
         offset = new_offset;
-        let pos = prev_pos.wrapping_add(delta_pos);
+        let pos = prev_pos
+            .checked_add(delta_pos)
+            .ok_or_else(|| RcnError::InvalidContainer("match position overflow".into()))?;
+        if pos >= orig_len || len == 0 || len > orig_len - pos {
+            return Err(RcnError::InvalidContainer("invalid match run".into()));
+        }
+        if dist == 0 || dist > orig_len.saturating_add(match_hist.len()) {
+            return Err(RcnError::InvalidContainer(
+                "match distance out of range".into(),
+            ));
+        }
         prev_pos = pos;
         runs.push(MatchRun { pos, len, dist });
     }
@@ -1627,34 +1646,39 @@ fn member_index_for_block(members: &[Member], bi: usize) -> Option<usize> {
 
 fn split_archive_output(
     out: &[u8],
-    entries: &[BlockEntry],
+    block_ends: &[usize],
     members: &[Member],
 ) -> Result<Vec<(String, Vec<u8>)>> {
-    let mut ends = Vec::with_capacity(entries.len());
-    let mut pos = 0usize;
-    for e in entries {
-        pos = pos.saturating_add(e.orig_len as usize);
-        ends.push(pos);
-    }
+    // `block_ends[i]` is the decoded offset just past block i. Using actual
+    // decoded lengths (not `BlockEntry::orig_len`, which is the *transformed*
+    // length for BWT/split blocks) keeps member boundaries correct and makes
+    // hostile member ranges fail closed instead of panicking on a slice.
     let mut result = Vec::with_capacity(members.len());
     for m in members {
         let start = m.first_block as usize;
         let n = m.num_blocks as usize;
-        if start.saturating_add(n) > entries.len() {
+        if start.saturating_add(n) > block_ends.len() {
             return Err(RcnError::InvalidContainer(format!(
                 "member '{}' block range {}+{} overruns {} entries",
                 m.name,
                 m.first_block,
                 m.num_blocks,
-                entries.len()
+                block_ends.len()
             )));
         }
         if n == 0 {
             result.push((m.name.clone(), Vec::new()));
             continue;
         }
-        let start_off = if start == 0 { 0 } else { ends[start - 1] };
-        let end_off = ends[start + n - 1];
+        let end_off = block_ends[start + n - 1];
+        let start_off = if start == 0 { 0 } else { block_ends[start - 1] };
+        if start_off > end_off || end_off > out.len() {
+            return Err(RcnError::InvalidContainer(format!(
+                "member '{}' byte range {start_off}..{end_off} exceeds {} decoded bytes",
+                m.name,
+                out.len()
+            )));
+        }
         result.push((m.name.clone(), out[start_off..end_off].to_vec()));
     }
     Ok(result)
@@ -1729,6 +1753,7 @@ where
     }
 
     let mut out = Vec::new();
+    let mut block_ends: Vec<usize> = Vec::with_capacity(entries.len());
     let mut pos = 0usize;
     let mut last_kind: Option<crate::classify::BlockKind> = None;
     let mut last_member: Option<usize> = None;
@@ -1886,6 +1911,7 @@ where
             ));
         }
         out.extend_from_slice(&block);
+        block_ends.push(out.len());
 
         // Decay at block boundaries (mirrors compressor).
         if entry.method != METHOD_COPY {
@@ -1895,7 +1921,7 @@ where
     if header.version == VERSION {
         return Ok(vec![("".into(), out)]);
     }
-    split_archive_output(&out, &entries, &members_meta)
+    split_archive_output(&out, &block_ends, &members_meta)
 }
 
 /// Reverse map: container method byte → `BlockKind`. Unknown methods error.
@@ -2378,6 +2404,28 @@ mod tests {
         let comp = compress(&input).expect("compress");
         let back = decompress(&comp).expect("decompress");
         assert_eq!(back, input);
+    }
+
+    #[test]
+    fn archive_with_transformed_members_round_trips() {
+        // Two Text members large enough to take the BWT/split pipeline, where
+        // `orig_len` is the transformed length. Member slicing must use actual
+        // decoded offsets.
+        let mut a = Vec::new();
+        let mut b = Vec::new();
+        for i in 0..40_000u32 {
+            a.extend_from_slice(format!("alpha {i} the quick brown fox\n").as_bytes());
+            b.extend_from_slice(format!("beta {i} jumps over a lazy dog\n").as_bytes());
+        }
+        let comp = compress_archive(
+            &[("a.txt", a.as_slice()), ("b.txt", b.as_slice())],
+            CodecMode::General,
+        )
+        .expect("compress");
+        let out = decompress_archive(&comp).expect("decompress");
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0], ("a.txt".to_string(), a));
+        assert_eq!(out[1], ("b.txt".to_string(), b));
     }
 
     #[test]

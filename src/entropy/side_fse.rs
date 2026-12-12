@@ -49,11 +49,15 @@ fn compress_order0(data: &[u8]) -> Vec<u8> {
 }
 
 /// Inverse of [`compress_order0`].
-fn decompress_order0(payload: &[u8]) -> Result<Vec<u8>, ()> {
+fn decompress_order0(payload: &[u8], max_out: usize) -> Result<Vec<u8>, ()> {
     if payload.len() < 4 + 32 {
         return Err(());
     }
     let orig_len = u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]) as usize;
+    // The length prefix is attacker-controlled; bound it before allocating.
+    if orig_len > max_out {
+        return Err(());
+    }
     let bitmap = &payload[4..36];
     let mut freqs = [0u16; 256];
     let mut pos = 36usize;
@@ -156,10 +160,15 @@ pub fn pack_side_stream(data: &[u8]) -> (u8, Vec<u8>) {
 /// # Errors
 ///
 /// Returns `Err(())` on unknown flag or corrupt FSE payload.
-pub fn unpack_side_stream(flag: u8, payload: &[u8]) -> Result<Vec<u8>, ()> {
+pub fn unpack_side_stream(flag: u8, payload: &[u8], max_out: usize) -> Result<Vec<u8>, ()> {
     match flag {
-        FLAG_RAW => Ok(payload.to_vec()),
-        FLAG_FSE => decompress_order0(payload),
+        FLAG_RAW => {
+            if payload.len() > max_out {
+                return Err(());
+            }
+            Ok(payload.to_vec())
+        }
+        FLAG_FSE => decompress_order0(payload, max_out),
         _ => Err(()),
     }
 }
@@ -175,7 +184,7 @@ mod tests {
             *b = (i.wrapping_mul(37) ^ 0xA5) as u8;
         }
         let (flag, payload) = pack_side_stream(&data);
-        let back = unpack_side_stream(flag, &payload).expect("unpack");
+        let back = unpack_side_stream(flag, &payload, 1 << 26).expect("unpack");
         assert_eq!(back, data);
     }
 
@@ -188,7 +197,7 @@ mod tests {
             .collect::<Vec<_>>();
         let (flag, payload) = pack_side_stream(&data);
         assert_eq!(flag, FLAG_FSE, "repetitive data should prefer FSE");
-        let back = unpack_side_stream(flag, &payload).expect("unpack");
+        let back = unpack_side_stream(flag, &payload, 1 << 26).expect("unpack");
         assert_eq!(back, data);
     }
 
@@ -198,7 +207,7 @@ mod tests {
         assert_eq!(flag, FLAG_RAW);
         assert!(payload.is_empty());
         assert_eq!(
-            unpack_side_stream(flag, &payload).unwrap(),
+            unpack_side_stream(flag, &payload, 1 << 26).unwrap(),
             Vec::<u8>::new()
         );
     }
@@ -207,7 +216,7 @@ mod tests {
     fn order0_direct_round_trip() {
         let data: Vec<u8> = (0..200).map(|i| (i % 7) as u8).collect();
         let packed = compress_order0(&data);
-        let back = decompress_order0(&packed).expect("decompress");
+        let back = decompress_order0(&packed, 1 << 26).expect("decompress");
         assert_eq!(back, data);
     }
 }

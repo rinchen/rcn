@@ -1,0 +1,15 @@
+# libFuzzer expands this directory with hash-named inputs; track only seeds.
+*
+!.gitignore
+!empty.bin
+!short.bin
+!bad-magic.bin
+!bad-version.bin
+!huge-blocks.bin
+!huge-members.bin
+!valid-wire.rcn
+!valid-general.rcn
+!truncated-valid.rcn
+!rans32-run-base-overflow.rcn
+!side-stream-oom.rcn
+!member-range-panic.rcn
