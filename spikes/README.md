@@ -31,6 +31,18 @@ cargo build --release --bin spike
 Modes: `-1`, `-3`, `-9`, `-19`, `fast`. Pass negative levels as
 `--mode=-3` or `--mode -3` (the arg allows hyphen values).
 
+## Regenerate every number
+
+```bash
+./spikes/run_all.sh                 # writes spikes/results/<date>-<commit>/
+./spikes/determinism.sh             # 1/2/4/8/16 rayon threads -> identical bytes
+```
+
+`run_all.sh` generates the corpus if missing, then runs the Silesia sweeps,
+frame curves, memory peaks, Silesia baselines, S2 (bundles) and S4 (small
+objects). `rcn bench <dir> --json` emits the same record shape from the shipped
+CLI (env + per-file + summary) for narrower runs.
+
 ## What each record contains
 
 Every stream starts with an `env` record (CPU, OS, arch, rustc, git commit,

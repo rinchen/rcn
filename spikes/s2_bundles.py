@@ -10,6 +10,7 @@ Writes spikes/results/<today>/s2-bundles.json and s2-bundles.md.
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import json
 import subprocess
@@ -49,6 +50,9 @@ def spike_mode(mode: str) -> dict[str, dict]:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(OUTDIR))
+    outdir = Path(ap.parse_args().out)
     bundles = sorted(WEB.glob("bundle-*.pwb"))
     if not bundles:
         raise SystemExit(f"no bundles in {WEB}; run spikes/gen_corpus.py")
@@ -108,8 +112,8 @@ def main() -> None:
     agg["dec-3"] /= n
     agg["dec-9"] /= n
 
-    OUTDIR.mkdir(parents=True, exist_ok=True)
-    (OUTDIR / "s2-bundles.json").write_text(json.dumps({"rows": rows, "aggregate": agg}, indent=1))
+    outdir.mkdir(parents=True, exist_ok=True)
+    (outdir / "s2-bundles.json").write_text(json.dumps({"rows": rows, "aggregate": agg}, indent=1))
 
     def pct(a: float, b: float) -> str:
         return f"{(a / b - 1) * 100:+.2f}%"
@@ -165,7 +169,7 @@ def main() -> None:
             cells.append(f"{max(download, decode):.1f} s")
         lines.append(f"| rcn {m} | " + " | ".join(cells) + " |")
 
-    (OUTDIR / "s2-bundles.md").write_text("\n".join(lines) + "\n")
+    (outdir / "s2-bundles.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
 

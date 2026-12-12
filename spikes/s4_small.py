@@ -14,6 +14,7 @@ Writes spikes/results/<today>/s4-small.json and s4-small.md.
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import json
 import subprocess
@@ -54,6 +55,9 @@ def spike_small(mode: str) -> dict:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(OUTDIR))
+    outdir = Path(ap.parse_args().out)
     tests = sorted(TEST.glob("op-*.bin"))
     if not tests:
         raise SystemExit("no test objects; run spikes/gen_corpus.py")
@@ -109,8 +113,8 @@ def main() -> None:
         },
         "rcn": rcn,
     }
-    OUTDIR.mkdir(parents=True, exist_ok=True)
-    (OUTDIR / "s4-small.json").write_text(json.dumps(data, indent=1))
+    outdir.mkdir(parents=True, exist_ok=True)
+    (outdir / "s4-small.json").write_text(json.dumps(data, indent=1))
 
     lines = [
         "# S4 — small CRDT-like objects",
@@ -166,7 +170,7 @@ def main() -> None:
                 f"| rcn {m} | {label} | {b['objects']} | {b['ratio']*100:.2f}% "
                 f"| {b['p50_us']/1000:.3f} ms | {b['p99_us']/1000:.3f} ms |"
             )
-    (OUTDIR / "s4-small.md").write_text("\n".join(lines) + "\n")
+    (outdir / "s4-small.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
 
