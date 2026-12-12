@@ -23,6 +23,8 @@ which is not the baseline for a single-file artifact.
 - Memory: whole-file decode peak `-1` 65.6 MB, `-3` 105.0 MB; `-3` encode peak
   1087 MB in this run (scheduler dependent; earlier run 891 MB).
 - `-19` was excluded: 0.0098 MB/s and worse ratio than `-9` on a 1 MiB slice.
+  A same-day fix (B20, persistent SSE/APM cascade) takes it to ~0.13 MB/s with
+  ratio unchanged; see `slow-path-fix.md`.
 
 ## Files
 
