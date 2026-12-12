@@ -15,15 +15,20 @@ crc32fast = "1.5"
 thiserror = "2"
 ans = "0.5"
 divsufsort = "2.0"
-mimalloc = "0.1"
-rayon = "1"
+mimalloc = { version = "0.1", optional = true }
+rayon = { version = "1", optional = true }
 libsais-rs = { version = "0.2.2", default-features = false, optional = true }
 
 [features]
-default = ["bwt_libsais"]
+default = ["bwt_libsais", "cli"]
 no_avx2 = []
 # Optional libsais SA-IS BWT backend (pure-Rust libsais-rs). Default on (W7).
 bwt_libsais = ["dep:libsais-rs"]
+# The CLI needs rayon for parallel block encoding and mimalloc for BWT trial
+# allocation. Library embedders that must not spawn threads or pull a C
+# allocator should use `default-features = false, features = ["bwt_libsais"]`.
+cli = ["rayon", "dep:mimalloc"]
+rayon = ["dep:rayon"]
 
 [dev-dependencies]
 criterion = "0.8"

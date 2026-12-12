@@ -21,6 +21,14 @@ pub enum RcnError {
     #[error("unexpected end of entropy stream in block {0}")]
     TruncatedStream(usize),
 
+    /// The decompressed output would exceed the caller's limit.
+    #[error("decompressed size limit exceeded: limit {limit} bytes, needed {needed}")]
+    LimitExceeded { limit: usize, needed: usize },
+
+    /// The container version is not supported by this decoder.
+    #[error("unsupported rcn container version {0}")]
+    UnsupportedVersion(u8),
+
     /// An entropy-coding primitive failed.
     #[error("entropy coder error: {0}")]
     Entropy(String),

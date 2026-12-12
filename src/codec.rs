@@ -496,6 +496,7 @@ where
         Option<usize>,
     ),
 {
+    #[cfg(feature = "rayon")]
     use rayon::prelude::*;
 
     // Phase 1: classify each member independently (do not concatenate first).
@@ -541,6 +542,8 @@ where
     // segment index for a deterministic container.
     let mut encoded: Vec<Option<(Vec<u8>, u8, usize)>> = vec![None; segments.len()];
 
+    #[cfg(feature = "rayon")]
+    {
     let parallel_idxs: Vec<usize> = segments
         .iter()
         .enumerate()
@@ -595,6 +598,7 @@ where
             global_dict.as_ref(),
             &mut hist,
         ));
+    }
     }
 
     // Phase 2: serial encode for Slow blocks and Fast Binary/Exec (match hist).
@@ -1525,12 +1529,29 @@ fn decode_block_with_matches(
 /// with two or more members returns [`RcnError::InvalidContainer`]; use
 /// [`decompress_archive`] instead.
 ///
+/// This is **unbounded**: a hostile container can ask for a very large output.
+/// Use [`decompress_bounded`] for untrusted input.
+///
 /// # Errors
 ///
 /// Returns [`RcnError`] on a malformed container, corrupt block, CRC mismatch,
 /// or a multi-member v2 archive.
 pub fn decompress(data: &[u8]) -> Result<Vec<u8>> {
-    let members = decompress_impl(data, &mut build_stack_for_kind)?;
+    decompress_bounded(data, usize::MAX)
+}
+
+/// Decompress a `RCN1` container, refusing to produce more than `max_out` bytes.
+///
+/// The limit is enforced before each block allocation and again before the
+/// decoded block is appended, so a validated header cannot force an unbounded
+/// allocation.
+///
+/// # Errors
+///
+/// As [`decompress`], plus [`RcnError::LimitExceeded`] when the output would
+/// exceed `max_out`.
+pub fn decompress_bounded(data: &[u8], max_out: usize) -> Result<Vec<u8>> {
+    let members = decompress_impl(data, &mut build_stack_for_kind, max_out)?;
     if members.len() > 1 {
         return Err(RcnError::InvalidContainer(
             "multi-member archive; use decompress_archive".into(),
@@ -1547,11 +1568,25 @@ pub fn decompress(data: &[u8]) -> Result<Vec<u8>> {
 ///
 /// v1 containers have no stored name; the single member's name is empty.
 ///
+/// This is **unbounded**; use [`decompress_archive_bounded`] for untrusted input.
+///
 /// # Errors
 ///
 /// Returns [`RcnError`] on a malformed container, corrupt block, or CRC mismatch.
 pub fn decompress_archive(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>> {
-    decompress_impl(data, &mut build_stack_for_kind)
+    decompress_archive_bounded(data, usize::MAX)
+}
+
+/// Decompress a v1 stream or v2 archive, bounding the total output.
+///
+/// # Errors
+///
+/// As [`decompress_archive`], plus [`RcnError::LimitExceeded`].
+pub fn decompress_archive_bounded(
+    data: &[u8],
+    max_out: usize,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    decompress_impl(data, &mut build_stack_for_kind, max_out)
 }
 
 /// Decompress a `RCN1` container using a custom model-stack builder.
@@ -1569,7 +1604,7 @@ where
         Option<usize>,
     ),
 {
-    let members = decompress_impl(data, build_stack)?;
+    let members = decompress_impl(data, build_stack, usize::MAX)?;
     if members.len() > 1 {
         return Err(RcnError::InvalidContainer(
             "multi-member archive; use decompress_archive".into(),
@@ -1625,7 +1660,11 @@ fn split_archive_output(
     Ok(result)
 }
 
-fn decompress_impl<F>(data: &[u8], build_stack: &mut F) -> Result<Vec<(String, Vec<u8>)>>
+fn decompress_impl<F>(
+    data: &[u8],
+    build_stack: &mut F,
+    max_out: usize,
+) -> Result<Vec<(String, Vec<u8>)>>
 where
     F: FnMut(
         crate::classify::BlockKind,
@@ -1639,10 +1678,7 @@ where
     let mut cur = Cursor::new(data);
     let header = Header::read(&mut cur).map_err(|e| RcnError::InvalidContainer(e.to_string()))?;
     if header.version != VERSION && header.version != VERSION_V2 {
-        return Err(RcnError::InvalidContainer(format!(
-            "unsupported version {}",
-            header.version
-        )));
+        return Err(RcnError::UnsupportedVersion(header.version));
     }
     // Consume the global XWRT dictionary (if present) from between the header
     // and the member table / BlockEntry table; every XWRT block refers back to it.
@@ -1717,6 +1753,18 @@ where
         }
         let comp = &payloads[pos..pos + comp_len];
         pos += comp_len;
+
+        // Bound the decode allocation before it happens. `orig_len` is what the
+        // block decoder will allocate; for Text transforms it stores the
+        // transformed (shorter) length, so this is a lower bound and the exact
+        // check runs again on the decoded block below.
+        let orig_len = entry.orig_len as usize;
+        if orig_len > max_out.saturating_sub(out.len()) {
+            return Err(RcnError::LimitExceeded {
+                limit: max_out,
+                needed: out.len().saturating_add(orig_len),
+            });
+        }
 
         let block = if entry.method == METHOD_COPY {
             match_hist.clear();
@@ -1822,6 +1870,13 @@ where
             }
             restored
         };
+
+        if block.len() > max_out.saturating_sub(out.len()) {
+            return Err(RcnError::LimitExceeded {
+                limit: max_out,
+                needed: out.len().saturating_add(block.len()),
+            });
+        }
 
         if crate::container::crc32(&block) != entry.crc32 {
             return Err(RcnError::CrcMismatch(
@@ -2323,5 +2378,29 @@ mod tests {
         let comp = compress(&input).expect("compress");
         let back = decompress(&comp).expect("decompress");
         assert_eq!(back, input);
+    }
+
+    #[test]
+    fn decompress_bounded_rejects_oversize_output() {
+        let input: Vec<u8> = (0..200_000u32)
+            .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+            .collect();
+        let comp = compress_mode(&input, CodecMode::Wire).expect("compress");
+        let err = decompress_bounded(&comp, 1000).expect_err("must reject");
+        assert!(matches!(err, RcnError::LimitExceeded { .. }), "{err:?}");
+        // Unbounded decode is unchanged.
+        assert_eq!(decompress(&comp).expect("decompress"), input);
+    }
+
+    #[test]
+    fn decompress_bounded_accepts_exact_size_and_rejects_one_less() {
+        let input = b"the quick brown fox ".repeat(200);
+        let comp = compress_mode(&input, CodecMode::Wire).expect("compress");
+        assert_eq!(
+            decompress_bounded(&comp, input.len()).expect("exact limit"),
+            input
+        );
+        let err = decompress_bounded(&comp, input.len() - 1).expect_err("must reject");
+        assert!(matches!(err, RcnError::LimitExceeded { .. }), "{err:?}");
     }
 }

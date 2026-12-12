@@ -9,9 +9,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// Use mimalloc as the global allocator for reduced BWT trial allocation overhead
+// Use mimalloc as the global allocator for reduced BWT trial allocation
+// overhead. Only the CLI enables it; the library never installs an allocator.
+#[cfg(feature = "cli")]
 use mimalloc::MiMalloc;
 
+#[cfg(feature = "cli")]
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 

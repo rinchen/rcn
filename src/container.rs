@@ -265,6 +265,20 @@ pub fn read_members(
         data[offset + 3],
     ]) as usize;
     let mut off = offset + 4;
+
+    // Bound the count by what could possibly fit before allocating: each member
+    // needs at least 2 (name length) + 1 (name) + 8 (block range) = 11 bytes.
+    // Without this, a 6-byte container claiming u32::MAX members asks for
+    // hundreds of GiB before any length validation runs.
+    const MIN_MEMBER_BYTES: usize = 11;
+    let remaining = data.len().saturating_sub(off);
+    let max_count = remaining / MIN_MEMBER_BYTES;
+    if count > max_count {
+        return Err(crate::error::RcnError::InvalidContainer(format!(
+            "member count {count} exceeds {max_count} records that fit in {remaining} remaining bytes"
+        )));
+    }
+
     let mut members = Vec::with_capacity(count);
     for _ in 0..count {
         if off + 2 > data.len() {
@@ -462,5 +476,21 @@ mod tests {
     fn read_members_truncated_count_errors() {
         let err = read_members(&[0, 1], 0).unwrap_err();
         assert!(matches!(err, crate::error::RcnError::InvalidContainer(_)));
+    }
+
+    #[test]
+    fn read_members_rejects_absurd_count_without_allocating() {
+        // A 4-byte header claiming u32::MAX members and nothing behind it.
+        // This used to allocate ~128 GiB before any length validation.
+        let data = u32::MAX.to_le_bytes();
+        let err = read_members(&data, 0).unwrap_err();
+        assert!(matches!(err, crate::error::RcnError::InvalidContainer(_)));
+    }
+
+    #[test]
+    fn read_members_rejects_count_exceeding_remaining_bytes() {
+        let mut data = 3u32.to_le_bytes().to_vec();
+        data.push(b'a');
+        assert!(read_members(&data, 0).is_err());
     }
 }

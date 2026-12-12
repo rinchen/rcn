@@ -482,6 +482,7 @@ fn unpack_selector(bytes: &[u8], i: usize) -> u8 {
 }
 
 /// Run 1–N independent size jobs concurrently via nested `rayon::join`.
+#[cfg(feature = "rayon")]
 fn parallel_map_sizes<F, T>(jobs: Vec<F>) -> Vec<T>
 where
     F: FnOnce() -> T + Send,
@@ -522,6 +523,15 @@ where
             left_r
         }
     }
+}
+
+/// Sequential fallback when the `rayon` feature is disabled.
+#[cfg(not(feature = "rayon"))]
+fn parallel_map_sizes<F, T>(jobs: Vec<F>) -> Vec<T>
+where
+    F: FnOnce() -> T,
+{
+    jobs.into_iter().map(|job| job()).collect()
 }
 
 /// Pack `[orig_len:u32][selector:u8][len0..len_{n-2}:u32][body0..][body_{n-1}]`
@@ -873,7 +883,8 @@ const TRIAL_MAX_SHANNON: f32 = 7.2;
 ///
 /// When detectors fire, structured-split paths (JSON / CSV / XML) are tried.
 /// When `global_dict` is `Some`, `XwrtBwtMtfRle` is also tried (ASCII-only).
-/// All applicable size trials run concurrently via nested `rayon::join`.
+/// All applicable size trials run concurrently when the `rayon` feature is
+/// enabled; otherwise they run sequentially.
 pub fn compress_text_with_trial(
     data: &[u8],
     global_dict: Option<&crate::model::word::XwrtDictionary>,
