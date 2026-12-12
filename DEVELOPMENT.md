@@ -181,6 +181,15 @@ and `decompress_bounded` are part of this release.
   PPMd+SSE differ by <0.2 pt, so model selection is not the lever; the
   bit-coding framework is. Reproduce with
   `cargo run --release --bin stack_probe -- FILE`.
+- **Bit-model context bug (research, not fixed):** `OrderN` (and Ppm/Sparse)
+  keyed context on completed bytes + bit position only, never the partial byte.
+  Direct order-0 coding was 0.732 versus H0 0.576 on a 64 KiB slice; adding the
+  partial byte to `OrderN` gives 0.584 (order-0) and 0.546 full-stack on 64 KiB,
+  0.423 on 256 KiB — versus `-9` at 0.560/0.442 and `-3` at 0.416. Ppm/Sparse
+  need tuned contexts (a blind add was neutral). This is format-affecting:
+  it needs a versioned model-context flag plus legacy models. Details:
+  `spikes/results/2026-12-12-aa64042/bit-cm-research.md`; probe:
+  `src/bin/bit_probe.rs`.
 - **Slow slowdown fixed behind a flag:** the match encoder/decoder used to
   rebuild `SseApmCascade` per literal byte (6,144 allocations + ~384 KiB
   zeroing), and SSE/APM never adapted. New output now uses one cascade per block

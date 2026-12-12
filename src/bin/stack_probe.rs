@@ -8,7 +8,9 @@
 use std::time::Instant;
 
 use rcn::codec::{compress_with, decompress_with};
+use rcn::model::lzp::Lzp;
 use rcn::model::mixer_bank::MixerBank;
+use rcn::model::order::OrderN;
 use rcn::model::stack_enum::StackModel;
 use rcn::stacks::{BaselineBuilder, HybridPpm3Builder, PpmBuilder, PpmdSsmBuilder};
 
@@ -35,6 +37,21 @@ fn run(name: &str, data: &[u8], build: impl Fn() -> Stack) {
     );
 }
 
+fn order_stack(orders: &[usize], with_lzp: bool) -> Stack {
+    let mut models: Vec<StackModel> = orders
+        .iter()
+        .map(|&o| StackModel::Order(OrderN::new(o)))
+        .collect();
+    let lzp_idx = if with_lzp {
+        models.push(StackModel::Lzp(Lzp::new()));
+        Some(models.len() - 1)
+    } else {
+        None
+    };
+    let n = models.len();
+    (models, MixerBank::new(n), lzp_idx)
+}
+
 fn main() {
     let path = std::env::args().nth(1).expect("usage: stack_probe FILE");
     let data = std::fs::read(&path).expect("read");
@@ -43,4 +60,11 @@ fn main() {
     run("ppm3", &data, || PpmBuilder::new(3).build());
     run("hybridppm3", &data, HybridPpm3Builder::build);
     run("ppmdssm", &data, PpmdSsmBuilder::build);
+    // Isolate model count vs. the mixer.
+    run("o0", &data, || order_stack(&[0], false));
+    run("o1", &data, || order_stack(&[1], false));
+    run("o2", &data, || order_stack(&[2], false));
+    run("o0+1", &data, || order_stack(&[0, 1], false));
+    run("o0+1+2", &data, || order_stack(&[0, 1, 2], false));
+    run("o0+1+2+lzp", &data, || order_stack(&[0, 1, 2], true));
 }
