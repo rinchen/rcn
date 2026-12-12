@@ -166,6 +166,15 @@ on a 1 MiB text slice versus `-9` at 4.0 MB/s / 40.1%.
   0.442 / 4 MB/s. Baseline, PPM3, hybrid and PPMd+SSE differ by <0.1 pt, so
   model choice is not the problem; the bit loop/mixer is. Reproduce with
   `cargo run --release --bin stack_probe -- FILE`.
+- **Root cause of the Slow slowdown:** `encode_block_with_matches` and
+  `decode_block` construct `SseApmCascade::new()` *inside the literal branch*
+  (`codec.rs:1195`, `codec.rs:1515`). That is 2,048 + 4,096 heap allocations
+  and ~384 KiB of zeroing **per literal byte**, because `QuantTable` is
+  `Vec<Vec<f32>>`. A 5 s profile attributes 67% of `compress_block` samples to
+  `SseApmCascade::new`. It also means SSE/APM never adapts, which is why `-19`
+  is worse than `-9`. The fix (hoist the cascade, flatten `QuantTable`) changes
+  the `-19` bitstream and needs a new method byte/container version to keep RCN1
+  readable.
 - **Determinism holds:** 1/2/4/8/16 rayon threads and the serial fallback are
   byte-identical (`spikes/determinism.sh`).
 - **Library hygiene:** rayon and mimalloc are now `cli`-only.
@@ -179,8 +188,9 @@ The 24 h run is still pending; seeds and the three reproducers are checked in.
 ### Open
 
 - 24 h `cargo-fuzz` run against `fuzz/fuzz_targets/decode.rs`.
-- Lane C ratio research only, and only after auditing the Slow text stack:
-  `-19` is both slower and worse than `-3`/`-9`.
+- Lane C ratio research only, and only after the versioned Slow-path fix:
+  hoist the SSE/APM cascade and flatten `QuantTable` behind a new method byte
+  (est. 2-3 d). `-19` is currently 0.01 MB/s and worse than `-3`/`-9`.
 
 ---
 
