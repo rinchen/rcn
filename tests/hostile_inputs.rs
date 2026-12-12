@@ -12,7 +12,9 @@ use rcn::error::RcnError;
 fn sample_input() -> Vec<u8> {
     let mut v = Vec::new();
     for i in 0..400u32 {
-        v.extend_from_slice(format!("the quick brown fox {i} jumps over the lazy dog\n").as_bytes());
+        v.extend_from_slice(
+            format!("the quick brown fox {i} jumps over the lazy dog\n").as_bytes(),
+        );
     }
     v.extend_from_slice(&[0u8, 1, 2, 3, 0x55, 0x89, 0xE5, 0xFF, 0xD0]);
     v

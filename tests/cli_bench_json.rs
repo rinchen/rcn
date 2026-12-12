@@ -19,7 +19,9 @@ fn temp_corpus() -> PathBuf {
     // Text-like input so the classifier has something real to do.
     let mut body = String::new();
     for i in 0..2000 {
-        body.push_str(&format!("the quick brown fox {i} jumps over the lazy dog\n"));
+        body.push_str(&format!(
+            "the quick brown fox {i} jumps over the lazy dog\n"
+        ));
     }
     fs::write(dir.join("sample.txt"), body).expect("write sample");
     dir
@@ -45,7 +47,11 @@ fn bench_json_emits_env_file_and_summary() {
     let dir = temp_corpus();
     let stdout = run_bench(&dir, &["--wire", "--json"]);
     let lines: Vec<&str> = stdout.lines().filter(|l| l.starts_with('{')).collect();
-    assert_eq!(lines.len(), 3, "expected env + one file + summary: {stdout}");
+    assert_eq!(
+        lines.len(),
+        3,
+        "expected env + one file + summary: {stdout}"
+    );
     assert!(lines[0].contains("\"kind\":\"env\""));
     assert!(lines[0].contains("\"rustc\""));
     assert!(lines[1].contains("\"kind\":\"bench\""));
