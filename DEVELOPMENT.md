@@ -223,9 +223,42 @@ early at 23:49 with no crash. No longer soak is planned: the 24 h figure was the
 gate, not part of the outcome-C decision. The target covers bounded decode
 only.
 
+### Fuzz targets
+
+- `fuzz/fuzz_targets/decode.rs` fuzzes hostile containers through the bounded
+  decode APIs.
+- `fuzz/fuzz_targets/roundtrip.rs` fuzzes the encode direction: every
+  `CodecMode` round-trips arbitrary input (capped at 2–8 KiB), encode output is
+  deterministic, a cap one byte below the output errors, and selector bit 7
+  exercises named-member archives. Seeds live in `fuzz/corpus/roundtrip/`.
+- `tests/hostile_inputs.rs` runs the full prefix-truncation matrix over one
+  container per mode, a v2 archive (with an empty member), a single-byte flip
+  sweep, and crafted transform payloads with inflated inner lengths.
+
+### Bounded transform decode (Puffin-style length validation)
+
+Transform payloads carry their own `orig_len` / `nrows` / `ncols` fields. These
+are now validated against the caller's remaining `max_out` budget before any
+`Vec::with_capacity`: BWT/LZP/RLE0/MTF stages, XWRT inverse, JSON/XML merges and
+CSV join all fail closed on inflated or inconsistent lengths. CSV rows with
+`fields_per_row > ncols` are rejected, and `BwtPipeline::decode_bounded`
+propagates the budget through every stage (intermediate RLE/MTF buffers get the
++4-byte primary-index slack; XWRT intermediates are capped at 2× the final cap
+while the dictionary inverse enforces the exact limit).
+
+### Compact side-stream table frame
+
+`entropy/side_fse.rs` now emits `FLAG_FSE_COMPACT` (2):
+`[orig_len varint][symbol-set tag: bitmap / present list / absent list][freq varints with repeat marker 0][rANS]`.
+The symbol-set form with the smallest encoded size is chosen canonically. The
+legacy flag `1` layout is still decoded; pre-change decoders fail closed on
+flag `2`. See the compatibility note in `README.md`; bump `CODEC_VERSION` on
+release.
+
 ### Open
 
-- 24 h `cargo-fuzz` run against `fuzz/fuzz_targets/decode.rs`.
+- 24 h `cargo-fuzz` runs against `fuzz/fuzz_targets/decode.rs` and
+  `fuzz/fuzz_targets/roundtrip.rs`.
 - Lane C ratio research only: start with the bit-coding framework's ratio
   ceiling (the stack probe shows model choice changes <0.2 pt), not the cascade.
   `-19` is 0.13 MB/s after B20 and still worse than `-3`/`-9`. Time-boxed; no

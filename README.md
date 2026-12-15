@@ -291,6 +291,15 @@ Only Slow/bit-model output is affected (`-19`, and Hybrid Binary/Exec). `-1`,
 1.3. Encoder decisions may differ between versions (e.g. the R7 Random fast
 path) without changing decode compatibility.
 
+**Side-stream table frames (post-1.5.0 writer change):** order-0 rANS table
+frames used by the wire token stream and DP-LZP match side-streams now emit the
+compact canonical layout under flag `2` (`FLAG_FSE_COMPACT`). Decoders still
+read the legacy flag `1` layout, so old files remain readable. Decoders built
+before this change reject flag `2` and fail closed (`wire: unknown flag 2` or a
+corrupt side-stream error); raw (flag `0`) side-streams are unaffected. The
+container layout version stays v1/v2; bump the crate/`CODEC_VERSION` on the
+release that ships this writer change.
+
 ### Library integration contract
 
 - **Untrusted input:** use `decompress_bounded(data, max_out)` /

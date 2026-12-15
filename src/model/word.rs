@@ -892,26 +892,76 @@ pub(crate) fn is_word_break(b: u8) -> bool {
 
 /// Inverse XWRT using an explicit dictionary (from the encoded stream).
 pub fn xwrt_inverse_with_dict(data: &[u8], orig_len: usize, dict_data: &[u8]) -> Vec<u8> {
-    let dict = match XwrtDictionary::from_bytes(dict_data) {
-        Some(d) => d,
-        None => return Vec::new(),
-    };
-    inverse_with_dict(data, orig_len, &dict)
+    xwrt_inverse_with_dict_bounded(data, orig_len, dict_data, usize::MAX).unwrap_or_default()
 }
 
+/// Bounded form of [`xwrt_inverse_with_dict`]; rejects malformed dictionaries
+/// and output that overruns `max_out`.
+pub(crate) fn xwrt_inverse_with_dict_bounded(
+    data: &[u8],
+    orig_len: usize,
+    dict_data: &[u8],
+    max_out: usize,
+) -> crate::error::Result<Vec<u8>> {
+    if orig_len > max_out {
+        return Err(crate::error::RcnError::corrupt_block(
+            "xwrt original length exceeds output limit",
+        ));
+    }
+    let dict = XwrtDictionary::from_bytes(dict_data)
+        .ok_or_else(|| crate::error::RcnError::corrupt_block("invalid xwrt dictionary"))?;
+    inverse_with_dict_bounded(data, orig_len, &dict, max_out)
+}
+
+#[cfg(test)]
 pub(crate) fn inverse_with_dict(data: &[u8], orig_len: usize, dict: &XwrtDictionary) -> Vec<u8> {
+    inverse_with_dict_bounded(data, orig_len, dict, usize::MAX).unwrap_or_default()
+}
+
+pub(crate) fn inverse_with_dict_bounded(
+    data: &[u8],
+    orig_len: usize,
+    dict: &XwrtDictionary,
+    max_out: usize,
+) -> crate::error::Result<Vec<u8>> {
+    if orig_len > max_out {
+        return Err(crate::error::RcnError::corrupt_block(
+            "xwrt original length exceeds output limit",
+        ));
+    }
     let mut out = Vec::with_capacity(orig_len);
     let mut i = 0usize;
     while i < data.len() {
         if let Some((word_id, n)) = parse_xwrt_token(data, i) {
-            if let Some(word) = dict.id_to_word.get(word_id) {
-                out.extend_from_slice(word.as_bytes());
+            let word = dict.id_to_word.get(word_id).ok_or_else(|| {
+                crate::error::RcnError::corrupt_block("xwrt token references unknown word id")
+            })?;
+            if out
+                .len()
+                .checked_add(word.len())
+                .is_none_or(|len| len > max_out)
+            {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "xwrt output limit exceeded",
+                ));
             }
+            out.extend_from_slice(word.as_bytes());
             i += n;
         } else {
+            if out.len() >= max_out {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "xwrt output limit exceeded",
+                ));
+            }
             out.push(data[i]);
             i += 1;
         }
     }
-    out
+    if out.len() != orig_len {
+        return Err(crate::error::RcnError::corrupt_block(format!(
+            "xwrt inverse produced {} bytes, expected {orig_len}",
+            out.len()
+        )));
+    }
+    Ok(out)
 }

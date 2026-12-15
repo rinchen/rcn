@@ -187,7 +187,11 @@ pub fn split(data: &[u8]) -> CsvStreams {
         .iter()
         .map(|r| r.len().min(u16::MAX as usize) as u16)
         .collect();
-    let ncols = fields_per_row.iter().map(|&c| c as usize).max().unwrap_or(0);
+    let ncols = fields_per_row
+        .iter()
+        .map(|&c| c as usize)
+        .max()
+        .unwrap_or(0);
 
     let mut columns = vec![Vec::new(); ncols];
     for row in &rows {
@@ -215,23 +219,60 @@ pub fn split(data: &[u8]) -> CsvStreams {
 /// Returns [`RcnError::CsvSplitError`] if a column stream is truncated or
 /// lengths are inconsistent.
 pub fn join(streams: &CsvStreams) -> Result<Vec<u8>, crate::error::RcnError> {
+    join_inner(streams, None, usize::MAX)
+}
+
+/// Merge column streams back into CSV text, requiring the result to equal
+/// `orig_len` and never exceed `max_out` (checked while building, so a crafted
+/// `fields_per_row` cannot expand past the caller's limit).
+///
+/// # Errors
+///
+/// Returns [`RcnError::CsvSplitError`] if any stream or length is inconsistent
+/// or the output limit is exceeded.
+pub fn join_bounded(
+    streams: &CsvStreams,
+    orig_len: usize,
+    max_out: usize,
+) -> Result<Vec<u8>, crate::error::RcnError> {
+    if orig_len > max_out {
+        return Err(crate::error::RcnError::CsvSplitError(
+            "declared original length exceeds output limit".into(),
+        ));
+    }
+    join_inner(streams, Some(orig_len), max_out)
+}
+
+fn join_inner(
+    streams: &CsvStreams,
+    expected_len: Option<usize>,
+    max_out: usize,
+) -> Result<Vec<u8>, crate::error::RcnError> {
     let nrows = streams.nrows();
     let ncols = streams.ncols();
-    if streams.fields_per_row.len() != nrows {
-        return Err(crate::error::RcnError::CsvSplitError(
-            "fields_per_row length mismatch".into(),
-        ));
+    for &f in &streams.fields_per_row {
+        if usize::from(f) > ncols {
+            return Err(crate::error::RcnError::CsvSplitError(
+                "row field count exceeds column count".into(),
+            ));
+        }
     }
 
     // Decode length-prefixed cells from each column.
     let mut col_cells: Vec<Vec<Vec<u8>>> = Vec::with_capacity(ncols);
     for (ci, col) in streams.columns.iter().enumerate() {
+        // Each cell needs at least its 4-byte length prefix. Validate before
+        // pre-allocating `nrows` cell slots.
+        if nrows > col.len() / 4 {
+            return Err(crate::error::RcnError::CsvSplitError(format!(
+                "column {ci} too short for {nrows} cells"
+            )));
+        }
         let mut cells = Vec::with_capacity(nrows);
         let mut pos = 0usize;
         for _ in 0..nrows {
-            let (cell, new_pos) = read_len_prefixed(col, pos).map_err(|e| {
-                crate::error::RcnError::CsvSplitError(format!("column {ci}: {e}"))
-            })?;
+            let (cell, new_pos) = read_len_prefixed(col, pos)
+                .map_err(|e| crate::error::RcnError::CsvSplitError(format!("column {ci}: {e}")))?;
             cells.push(cell);
             pos = new_pos;
         }
@@ -244,19 +285,43 @@ pub fn join(streams: &CsvStreams) -> Result<Vec<u8>, crate::error::RcnError> {
         col_cells.push(cells);
     }
 
+    let limit = expected_len.unwrap_or(max_out);
     let mut out = Vec::new();
+    let mut push = |out: &mut Vec<u8>, b: u8| -> Result<(), crate::error::RcnError> {
+        if out.len() >= limit {
+            return Err(crate::error::RcnError::CsvSplitError(
+                "merged CSV exceeds declared/limited output length".into(),
+            ));
+        }
+        out.push(b);
+        Ok(())
+    };
     for row in 0..nrows {
         let nfields = streams.fields_per_row[row] as usize;
         for col in 0..nfields {
             if col > 0 {
-                out.push(streams.delim);
+                push(&mut out, streams.delim)?;
             }
             if col < ncols {
-                out.extend_from_slice(&col_cells[col][row]);
+                let cell = &col_cells[col][row];
+                if out.len().checked_add(cell.len()).is_none_or(|n| n > limit) {
+                    return Err(crate::error::RcnError::CsvSplitError(
+                        "merged CSV exceeds declared/limited output length".into(),
+                    ));
+                }
+                out.extend_from_slice(cell);
             }
         }
         if row + 1 < nrows || streams.trailing_newline {
-            out.push(b'\n');
+            push(&mut out, b'\n')?;
+        }
+    }
+    if let Some(expected) = expected_len {
+        if out.len() != expected {
+            return Err(crate::error::RcnError::CsvSplitError(format!(
+                "merge produced {} bytes, expected {expected}",
+                out.len()
+            )));
         }
     }
     Ok(out)

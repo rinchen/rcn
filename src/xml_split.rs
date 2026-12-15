@@ -160,12 +160,22 @@ pub fn join(streams: &XmlStreams, original_len: usize) -> Result<Vec<u8>, crate:
                 CHANNEL_ATTR => {
                     check_stream_bounds(ai, len, streams.attrs.len(), "attrs")
                         .map_err(crate::error::RcnError::XmlSplitError)?;
+                    if out.len().checked_add(len).is_none_or(|n| n > original_len) {
+                        return Err(crate::error::RcnError::XmlSplitError(
+                            "merged XML exceeds declared original length".into(),
+                        ));
+                    }
                     out.extend_from_slice(&streams.attrs[ai..ai + len]);
                     ai += len;
                 }
                 CHANNEL_TEXT => {
                     check_stream_bounds(ti, len, streams.text.len(), "text")
                         .map_err(crate::error::RcnError::XmlSplitError)?;
+                    if out.len().checked_add(len).is_none_or(|n| n > original_len) {
+                        return Err(crate::error::RcnError::XmlSplitError(
+                            "merged XML exceeds declared original length".into(),
+                        ));
+                    }
                     out.extend_from_slice(&streams.text[ti..ti + len]);
                     ti += len;
                 }
@@ -176,6 +186,11 @@ pub fn join(streams: &XmlStreams, original_len: usize) -> Result<Vec<u8>, crate:
                 }
             }
         } else {
+            if out.len() >= original_len {
+                return Err(crate::error::RcnError::XmlSplitError(
+                    "merged XML exceeds declared original length".into(),
+                ));
+            }
             out.push(b);
             si += 1;
         }
@@ -198,7 +213,10 @@ pub fn split_xml(data: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// Alias matching the task naming.
-pub fn join_xml(streams: &[Vec<u8>], original_len: usize) -> Result<Vec<u8>, crate::error::RcnError> {
+pub fn join_xml(
+    streams: &[Vec<u8>],
+    original_len: usize,
+) -> Result<Vec<u8>, crate::error::RcnError> {
     if streams.len() < 3 {
         return Err(crate::error::RcnError::XmlSplitError(
             "expected 3 streams (tags, attrs, text)".into(),
