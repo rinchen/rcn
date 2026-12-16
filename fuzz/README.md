@@ -25,7 +25,7 @@ cap. Selectors with bit 7 set also exercise named-member `compress_archive` /
 cargo +nightly fuzz run roundtrip -- -max_total_time=3600 -timeout=10 -ignore_timeouts=1
 ```
 
-Seeds in `fuzz/corpus/roundtrip/` cover empty, repetitive, and random inputs.
+Seeds in `fuzz/corpus/roundtrip/` cover repetitive and structured inputs.
 
 Run both for 24 h before any "hostile-input hardened" claim, and add any
 finding's reproducer to `tests/hostile_inputs.rs`.

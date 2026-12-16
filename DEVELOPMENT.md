@@ -5,7 +5,7 @@ For product overview and win/lose charts, see [README.md](README.md).
 Measured numbers: [BENCHMARKS.md](BENCHMARKS.md).
 Ticket tables also live in [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md).
 
-Last updated: 2026-12-12. Test status: 233 green (`cargo test --release`).
+Last updated: 2026-12-15. Test status: 247 green (`cargo test --release`).
 Headline benches: W1–W7 on 2026-09-11; levels `-1`/`-3` + dual scorecards on
 2026-09-12; T1–T3 2026-11-03; correctness + wire/entropy pass on 2026-12-03;
 P2P measurement + hardening pass on 2026-12-12 (see
@@ -15,7 +15,7 @@ P2P measurement + hardening pass on 2026-12-12 (see
 
 ## Completed optimization checklist
 
-Closed through C11 / S12 (C10 tried and reverted), plus V1–V3 / R1–R2
+Closed through C12 / S12 (C10 tried and reverted), plus V1–V3 / R1–R2
 (2026-09-11). See [OPTIMIZATION_LOG.md](OPTIMIZATION_LOG.md).
 
 ### Compression - beat zstd -19
@@ -29,6 +29,7 @@ Closed through C11 / S12 (C10 tried and reverted), plus V1–V3 / R1–R2
 - ✅ **C9 — FSE-family match side-stream** – order-0 byte rANS on the varint blob when smaller
 - ❌ **C10 — Order-12 Text PPMd** – reverted (−0.003pt)
 - ✅ **C11 — CSV/XML stream splitting** – detectors + BWT trial wiring
+- ✅ **C12 — Compact side-stream table frame** – canonical varint bitmap/list + freq RLE; legacy flag 1 still decoded
 - ✅ **R1 — Hybrid mode** – Fast Text/Random, Slow Binary/Exec; mixed methods in one container
 - ✅ **R2 — Fast nci** – global XWRT on Fast trials + DP-LZP on byte path → nci **4.97%**
 - ✅ **Default → hybrid** after full headline gate cleared
@@ -152,6 +153,14 @@ containers set flag bit 1 (persistent cascade). 1.5 decoders read 1.0-1.3
 files; 1.3 decoders fail closed on 1.5 bit-model files. The new error variants
 and `decompress_bounded` are part of this release.
 
+**Post-1.5.0 writer changes (2026-12-15):** order-0 rANS side-stream table
+frames emit `FLAG_FSE_COMPACT` (2); legacy flag 1 still decodes, and pre-change
+decoders fail closed on flag 2 (raw flag 0 unchanged). Decoder transform
+payloads validate their inner `orig_len`/`nrows`/`ncols` against the remaining
+`max_out` budget before allocation (`BwtPipeline::decode_bounded`, JSON/XML/CSV,
+XWRT/LZP/RLE0/BWT). Container layout stays v1/v2; bump the crate/`CODEC_VERSION`
+when releasing these writer changes.
+
 ### Bugs fixed
 
 | id | where | bug | fix |
@@ -167,6 +176,10 @@ and `decompress_bounded` are part of this release.
 | B19 | `codec.rs` | v2 member slicing used `orig_len` (the *transformed* length for BWT/split blocks) and could index past the decoded output | track actual block ends, bounds-check member ranges, transformed-member regression test |
 | B20 | `codec.rs`, `model/sse_apm.rs` | Slow/bit blocks rebuilt `SseApmCascade` per literal byte (6,144 allocations + ~384 KiB zeroing each) and the SSE context was asymmetric | one cascade per block behind `FLAG_PERSISTENT_CASCADE`; legacy per-byte path retained for old files; `QuantTable` flattened to `Vec<f32>`; legacy fixture test |
 | B21 | `codec.rs` | `-1` ran the hash-chain matcher on Random blocks before falling back to COPY (0.19 GB/s on media) | classifier-aware COPY fast path; 5.2 GB/s, ratio 1.0000; Silesia `-1` +0.14 pt |
+| B22 | `bwt.rs`, `model/word.rs`, `json_split.rs`, `xml_split.rs`, `csv_split.rs` | transform payloads trusted inner `orig_len`/`nrows`/`ncols` for `Vec::with_capacity` (4 GiB request from a tiny payload) | validate inner lengths against the remaining `max_out` budget before allocating; `BwtPipeline::decode_bounded` threads the budget through every stage |
+| B23 | `csv_split.rs`, `bwt.rs` | CSV merge ignored the declared `orig_len`, accepted `fields_per_row > ncols`, and could expand without limit; per-column cell allocation was unguarded | reject oversized field counts and short columns before allocating; `join_bounded` stops at the declared/limited length and verifies exact output size |
+| B24 | `bwt.rs` | out-of-range BWT primary index could panic; LZP decode trusted its embedded length and padded truncated streams with zeros instead of failing | bounds-check primary index; bounded `lzp_decode` returns `CorruptBlock` on truncation/bad tokens, with legacy wrapper preserved |
+| B25 | `split_common.rs`, `bwt.rs` | split header parsing used unchecked `+`/`*` and `usize` sums that could overflow on 32-bit or hostile lengths | checked/saturating arithmetic throughout marked-fragment, length-prefixed, and stream-header parsing |
 
 ### Findings
 
@@ -220,8 +233,8 @@ enforce a wall-clock deadline. Long fuzz runs use `-timeout=10
 10-minute guarded soak completed **8,439 executions in 602 s with no crash**
 (timeouts were the known slow-decode class), and a 30-minute run was stopped
 early at 23:49 with no crash. No longer soak is planned: the 24 h figure was the adoption-brief
-gate, not part of the outcome-C decision. The target covers bounded decode
-only.
+gate, not part of the outcome-C decision. That soak covered bounded decode
+only; the new `roundtrip` target has not been soaked yet.
 
 ### Fuzz targets
 
