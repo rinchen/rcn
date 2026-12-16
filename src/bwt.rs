@@ -56,33 +56,57 @@ pub fn rle0(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Inverse of [`rle0`].
-pub fn rle0_inverse(data: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(data.len());
+/// Inverse of [`rle0`], capped at `max_out` output bytes.
+fn rle0_inverse_bounded(data: &[u8], max_out: usize) -> crate::error::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(data.len().min(max_out));
     let mut i = 0;
     while i < data.len() {
         let b = data[i];
         if b == 0xFF {
             i += 1;
             if i >= data.len() {
-                // Trailing 0xFF with no count byte — shouldn't happen in valid data.
-                break;
+                return Err(crate::error::RcnError::corrupt_block(
+                    "rle0 trailing escape byte",
+                ));
             }
             let count = data[i];
             if count == 0 {
                 // Escaped literal 0xFF.
+                if out.len() >= max_out {
+                    return Err(crate::error::RcnError::corrupt_block(
+                        "rle0 output limit exceeded",
+                    ));
+                }
                 out.push(0xFF);
             } else {
                 // Zero run of length count.
-                out.resize(out.len() + count as usize, 0);
+                let new_len = out.len().checked_add(count as usize).ok_or_else(|| {
+                    crate::error::RcnError::corrupt_block("rle0 run length overflow")
+                })?;
+                if new_len > max_out {
+                    return Err(crate::error::RcnError::corrupt_block(
+                        "rle0 output limit exceeded",
+                    ));
+                }
+                out.resize(new_len, 0);
             }
             i += 1;
         } else {
+            if out.len() >= max_out {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "rle0 output limit exceeded",
+                ));
+            }
             out.push(b);
             i += 1;
         }
     }
-    out
+    Ok(out)
+}
+
+/// Inverse of [`rle0`].
+pub fn rle0_inverse(data: &[u8]) -> Vec<u8> {
+    rle0_inverse_bounded(data, usize::MAX).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
@@ -189,15 +213,13 @@ pub fn bwt_forward(data: &[u8]) -> Vec<u8> {
     bwt
 }
 
-/// Inverse Burrows-Wheeler transform.
-///
-/// Reconstructs the original data from the BWT output (with 4-byte primary index)
-/// produced by [`bwt_forward`]. The LF-mapping walk is guaranteed to form a single
-/// cycle because the BWT is rotation-based.
-pub fn bwt_inverse(data: &[u8]) -> Vec<u8> {
+/// Inverse Burrows-Wheeler transform, bounded at `max_out` output bytes.
+fn bwt_inverse_bounded(data: &[u8], max_out: usize) -> crate::error::Result<Vec<u8>> {
     // Need at least the 4-byte primary index.
     if data.len() < 4 {
-        return Vec::new();
+        return Err(crate::error::RcnError::corrupt_block(
+            "bwt stream truncated (< 4 byte primary index)",
+        ));
     }
 
     // Split BWT data and 4-byte primary index (last 4 bytes).
@@ -212,7 +234,17 @@ pub fn bwt_inverse(data: &[u8]) -> Vec<u8> {
 
     let n = bwt.len();
     if n == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
+    }
+    if n > max_out {
+        return Err(crate::error::RcnError::corrupt_block(
+            "bwt output exceeds limit",
+        ));
+    }
+    if primary >= n {
+        return Err(crate::error::RcnError::corrupt_block(
+            "bwt primary index out of range",
+        ));
     }
 
     // Count occurrences of each byte value in the BWT (last column).
@@ -249,7 +281,16 @@ pub fn bwt_inverse(data: &[u8]) -> Vec<u8> {
     }
     result.reverse();
 
-    result
+    Ok(result)
+}
+
+/// Inverse Burrows-Wheeler transform.
+///
+/// Reconstructs the original data from the BWT output (with 4-byte primary index)
+/// produced by [`bwt_forward`]. The LF-mapping walk is guaranteed to form a single
+/// cycle because the BWT is rotation-based.
+pub fn bwt_inverse(data: &[u8]) -> Vec<u8> {
+    bwt_inverse_bounded(data, usize::MAX).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
@@ -338,53 +379,93 @@ pub fn lzp_encode(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Decode an LZP side-stream produced by [`lzp_encode`].
-pub fn lzp_decode(data: &[u8], orig_len: usize) -> Vec<u8> {
-    // Read 4-byte LE original length from the start of the stream.
+/// Decode an LZP side-stream produced by [`lzp_encode`], bounded at `max_out`
+/// output bytes. Rejects malformed/truncated streams instead of padding.
+fn lzp_decode_bounded(
+    data: &[u8],
+    orig_len: usize,
+    max_out: usize,
+) -> crate::error::Result<Vec<u8>> {
     if data.len() < 4 {
-        return Vec::new();
+        return Err(crate::error::RcnError::corrupt_block(
+            "lzp stream truncated (< 4 byte header)",
+        ));
     }
     let orig = u32::from_le_bytes([data[0], data[1], data[2], data[3]]) as usize;
     // Use the decoded original length if the passed orig_len doesn't match
     // (e.g., when called from the codec with transformed length). Fall back
     // to the passed value.
     let orig = if orig == 0 && orig_len == 0 { 0 } else { orig };
+    if orig > max_out {
+        return Err(crate::error::RcnError::corrupt_block(
+            "lzp original length exceeds output limit",
+        ));
+    }
     let mut out = Vec::with_capacity(orig);
     let mut i = 4usize;
     while i < data.len() && out.len() < orig {
         let flag = data[i];
         i += 1;
         if flag == 1 {
-            if i + 3 >= data.len() {
-                break;
+            if i + 4 > data.len() {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "lzp match record truncated",
+                ));
             }
             let len = data[i] as usize;
             let dist =
                 ((data[i + 1] as u32) << 16) | ((data[i + 2] as u32) << 8) | (data[i + 3] as u32);
             i += 4;
             let dist = dist as usize;
-            if dist > out.len() || dist > 4 * 1024 * 1024 {
-                break;
+            if len == 0 || dist == 0 || dist > out.len() || dist > 4 * 1024 * 1024 {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "lzp match distance/length out of range",
+                ));
+            }
+            let new_len = out.len().checked_add(len).ok_or_else(|| {
+                crate::error::RcnError::corrupt_block("lzp match length overflow")
+            })?;
+            if new_len > orig {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "lzp match overruns declared output length",
+                ));
             }
             let start = out.len() - dist;
-            let mut j = 0;
-            while out.len() < orig && j < len {
+            for j in 0..len {
                 // Copy byte-by-byte to handle overlapping matches (dist < len).
-                out.push(out[start + j]);
-                j += 1;
+                let b = out[start + j];
+                out.push(b);
             }
-        } else {
+        } else if flag == 0 {
             if i >= data.len() {
-                break;
+                return Err(crate::error::RcnError::corrupt_block(
+                    "lzp literal truncated",
+                ));
+            }
+            if out.len() >= orig {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "lzp literal overruns declared output length",
+                ));
             }
             out.push(data[i]);
             i += 1;
+        } else {
+            return Err(crate::error::RcnError::corrupt_block(
+                "lzp invalid token flag",
+            ));
         }
     }
-    if out.len() < orig {
-        out.resize(orig, 0);
+    if out.len() != orig {
+        return Err(crate::error::RcnError::corrupt_block(
+            "lzp stream ended before declared output length",
+        ));
     }
-    out
+    Ok(out)
+}
+
+/// Decode an LZP side-stream produced by [`lzp_encode`].
+pub fn lzp_decode(data: &[u8], orig_len: usize) -> Vec<u8> {
+    lzp_decode_bounded(data, orig_len, usize::MAX).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
@@ -400,11 +481,18 @@ pub fn bwt_mtf_rle_encode(data: &[u8]) -> Vec<u8> {
     rle0(&mtf)
 }
 
+/// Full BWT decode pipeline, bounded at `max_out` output bytes.
+fn bwt_mtf_rle_decode_bounded(data: &[u8], max_out: usize) -> crate::error::Result<Vec<u8>> {
+    // Intermediate MTF stream is 4 bytes longer than the final BWT output
+    // (the primary index), so allow that slack while decoding it.
+    let rle = rle0_inverse_bounded(data, max_out.saturating_add(4))?;
+    let mtf = mtf_inverse(&rle);
+    bwt_inverse_bounded(&mtf, max_out)
+}
+
 /// Full BWT decode pipeline: RLE0⁻¹ → MTF⁻¹ → BWT⁻¹.
 pub fn bwt_mtf_rle_decode(data: &[u8]) -> Vec<u8> {
-    let rle = rle0_inverse(data);
-    let mtf = mtf_inverse(&rle);
-    bwt_inverse(&mtf)
+    bwt_mtf_rle_decode_bounded(data, usize::MAX).unwrap_or_default()
 }
 
 /// Same as bwt_forward but without RLE0 — for Path C (LZP → BWT → MTF → CM)
@@ -414,10 +502,20 @@ pub fn bwt_mtf_encode(data: &[u8]) -> Vec<u8> {
     mtf_transform(&bwt)
 }
 
+/// Full BWT decode pipeline without RLE0, bounded at `max_out` output bytes.
+fn bwt_mtf_decode_bounded(data: &[u8], max_out: usize) -> crate::error::Result<Vec<u8>> {
+    if data.len().saturating_sub(4) > max_out {
+        return Err(crate::error::RcnError::corrupt_block(
+            "bwt stream exceeds output limit",
+        ));
+    }
+    let mtf = mtf_inverse(data);
+    bwt_inverse_bounded(&mtf, max_out)
+}
+
 /// Full BWT decode pipeline without RLE0: MTF⁻¹ → BWT⁻¹.
 pub fn bwt_mtf_decode(data: &[u8]) -> Vec<u8> {
-    let mtf = mtf_inverse(data);
-    bwt_inverse(&mtf)
+    bwt_mtf_decode_bounded(data, usize::MAX).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
@@ -457,13 +555,24 @@ fn encode_stream_pick(data: &[u8]) -> (u8, Vec<u8>) {
     }
 }
 
-fn decode_stream_pick(data: &[u8], pipe: u8) -> Vec<u8> {
+fn decode_stream_pick_bounded(
+    data: &[u8],
+    pipe: u8,
+    max_out: usize,
+) -> crate::error::Result<Vec<u8>> {
     match pipe {
-        0 => data.to_vec(),
-        1 => bwt_mtf_rle_decode(data),
+        0 => {
+            if data.len() > max_out {
+                return Err(crate::error::RcnError::corrupt_block(
+                    "split stream exceeds output limit",
+                ));
+            }
+            Ok(data.to_vec())
+        }
+        1 => bwt_mtf_rle_decode_bounded(data, max_out),
         _ => {
-            let mtf = bwt_mtf_decode(data);
-            lzp_decode(&mtf, 0)
+            let mtf = bwt_mtf_decode_bounded(data, max_out)?;
+            lzp_decode_bounded(&mtf, 0, max_out)
         }
     }
 }
@@ -565,25 +674,35 @@ fn unpack_marked_streams(
         ));
     }
     let header_lens = n_streams - 1;
-    let min_len = 5 + header_lens * 4;
+    let min_len = 5usize
+        .checked_add(
+            header_lens
+                .checked_mul(4)
+                .ok_or_else(|| crate::error::RcnError::corrupt_block("split header overflow"))?,
+        )
+        .ok_or_else(|| crate::error::RcnError::corrupt_block("split header overflow"))?;
     if payload.len() < min_len {
         return Err(crate::error::RcnError::CorruptBlock(format!(
             "structured-split payload truncated: need {min_len} header bytes, got {}",
             payload.len()
         )));
     }
-    let orig_len = read_u32_le(payload, 0)
-        .map_err(crate::error::RcnError::CorruptBlock)? as usize;
+    let orig_len = read_u32_le(payload, 0).map_err(crate::error::RcnError::CorruptBlock)? as usize;
     let selector = payload[4];
-    let mut pos = 5;
+    let mut pos = 5usize;
     let mut lens = Vec::with_capacity(header_lens);
     for _ in 0..header_lens {
         let len = read_u32_le(payload, pos).map_err(crate::error::RcnError::CorruptBlock)? as usize;
         lens.push(len);
         pos += 4;
     }
-    let prefixed_total: usize = lens.iter().sum();
-    if pos + prefixed_total > payload.len() {
+    let mut prefixed_total = 0usize;
+    for &len in &lens {
+        prefixed_total = prefixed_total
+            .checked_add(len)
+            .ok_or_else(|| crate::error::RcnError::corrupt_block("split stream length overflow"))?;
+    }
+    if prefixed_total > payload.len().saturating_sub(pos) {
         return Err(crate::error::RcnError::CorruptBlock(
             "structured-split stream lengths overrun payload".into(),
         ));
@@ -619,21 +738,14 @@ impl BwtPipeline {
                 let (vals_pipe, vals_encoded) = encode_stream_pick(&streams.string_values);
                 let (nums_pipe, nums_encoded) = encode_stream_pick(&streams.numbers);
 
-                let selector = (struct_pipe)
-                    | (keys_pipe << 2)
-                    | (vals_pipe << 4)
-                    | (nums_pipe << 6);
+                let selector =
+                    (struct_pipe) | (keys_pipe << 2) | (vals_pipe << 4) | (nums_pipe << 6);
 
                 // Layout: [orig_len:u32][selector:u8][s0_len:u32][s1_len:u32][s2_len:u32][s0][s1][s2][s3]
                 pack_marked_streams(
                     data.len(),
                     selector,
-                    &[
-                        &struct_encoded,
-                        &keys_encoded,
-                        &vals_encoded,
-                        &nums_encoded,
-                    ],
+                    &[&struct_encoded, &keys_encoded, &vals_encoded, &nums_encoded],
                 )
             }
             BwtPipeline::CsvSplit => {
@@ -719,23 +831,57 @@ impl BwtPipeline {
         orig_len: usize,
         global_dict: Option<&crate::model::word::XwrtDictionary>,
     ) -> crate::error::Result<Vec<u8>> {
+        self.decode_bounded(payload, orig_len, global_dict, usize::MAX)
+    }
+
+    /// Decode a payload produced by [`Self::encode`], refusing to produce more
+    /// than `max_out` bytes (including intermediate transform buffers).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RcnError::CorruptBlock`] (or a split-specific variant) when the
+    /// payload is truncated, structurally invalid, or its declared output size
+    /// exceeds `max_out`.
+    pub fn decode_bounded(
+        self,
+        payload: &[u8],
+        orig_len: usize,
+        global_dict: Option<&crate::model::word::XwrtDictionary>,
+        max_out: usize,
+    ) -> crate::error::Result<Vec<u8>> {
         use crate::split_common::{read_u16_le, read_u32_le};
         match self {
-            BwtPipeline::RawCm => Ok(payload.to_vec()),
-            BwtPipeline::BwtMtfRle => Ok(bwt_mtf_rle_decode(payload)),
+            BwtPipeline::RawCm => {
+                if payload.len() > max_out {
+                    return Err(crate::error::RcnError::corrupt_block(
+                        "raw payload exceeds output limit",
+                    ));
+                }
+                Ok(payload.to_vec())
+            }
+            BwtPipeline::BwtMtfRle => bwt_mtf_rle_decode_bounded(payload, max_out),
             BwtPipeline::LzpBwtMtf => {
-                let mtf = bwt_mtf_decode(payload);
-                Ok(lzp_decode(&mtf, orig_len))
+                let mtf = bwt_mtf_decode_bounded(payload, max_out)?;
+                lzp_decode_bounded(&mtf, orig_len, max_out)
             }
             BwtPipeline::JsonSplit => {
-                let (orig_len, selector, parts) = unpack_marked_streams(payload, 4)?;
+                let (payload_orig_len, selector, parts) = unpack_marked_streams(payload, 4)?;
+                if payload_orig_len > max_out {
+                    return Err(crate::error::RcnError::corrupt_block(
+                        "json-split original length exceeds output limit",
+                    ));
+                }
                 let streams = crate::json_split::JsonStreams {
-                    structural: decode_stream_pick(parts[0], selector & 0x3),
-                    keys: decode_stream_pick(parts[1], (selector >> 2) & 0x3),
-                    string_values: decode_stream_pick(parts[2], (selector >> 4) & 0x3),
-                    numbers: decode_stream_pick(parts[3], (selector >> 6) & 0x3),
+                    structural: decode_stream_pick_bounded(parts[0], selector & 0x3, max_out)?,
+                    keys: decode_stream_pick_bounded(parts[1], (selector >> 2) & 0x3, max_out)?,
+                    string_values: decode_stream_pick_bounded(
+                        parts[2],
+                        (selector >> 4) & 0x3,
+                        max_out,
+                    )?,
+                    numbers: decode_stream_pick_bounded(parts[3], (selector >> 6) & 0x3, max_out)?,
                 };
-                crate::json_split::merge(&streams, orig_len)
+                crate::json_split::merge(&streams, payload_orig_len)
             }
             BwtPipeline::CsvSplit => {
                 if payload.len() < 12 {
@@ -744,36 +890,56 @@ impl BwtPipeline {
                     ));
                 }
                 let mut pos = 0usize;
-                let _orig_len =
-                    read_u32_le(payload, pos).map_err(crate::error::RcnError::CorruptBlock)?
-                        as usize;
+                let payload_orig_len = read_u32_le(payload, pos)
+                    .map_err(crate::error::RcnError::CorruptBlock)?
+                    as usize;
+                if payload_orig_len > max_out {
+                    return Err(crate::error::RcnError::corrupt_block(
+                        "csv-split original length exceeds output limit",
+                    ));
+                }
                 pos += 4;
                 let delim = payload[pos];
                 pos += 1;
                 let trailing_newline = payload[pos] != 0;
                 pos += 1;
-                let ncols =
-                    read_u16_le(payload, pos).map_err(crate::error::RcnError::CorruptBlock)?
-                        as usize;
+                let ncols = read_u16_le(payload, pos)
+                    .map_err(crate::error::RcnError::CorruptBlock)?
+                    as usize;
                 pos += 2;
-                let nrows =
-                    read_u32_le(payload, pos).map_err(crate::error::RcnError::CorruptBlock)?
-                        as usize;
+                let nrows = read_u32_le(payload, pos)
+                    .map_err(crate::error::RcnError::CorruptBlock)?
+                    as usize;
                 pos += 4;
-                if pos + nrows * 2 > payload.len() {
+                let rows_bytes = nrows.checked_mul(2).ok_or_else(|| {
+                    crate::error::RcnError::corrupt_block("csv-split nrows overflow")
+                })?;
+                if rows_bytes > payload.len().saturating_sub(pos) {
                     return Err(crate::error::RcnError::CorruptBlock(
                         "csv-split fields_per_row overruns payload".into(),
                     ));
                 }
                 let mut fields_per_row = Vec::with_capacity(nrows);
                 for _ in 0..nrows {
-                    fields_per_row.push(
-                        read_u16_le(payload, pos).map_err(crate::error::RcnError::CorruptBlock)?,
-                    );
+                    let f =
+                        read_u16_le(payload, pos).map_err(crate::error::RcnError::CorruptBlock)?;
+                    if usize::from(f) > ncols {
+                        return Err(crate::error::RcnError::corrupt_block(
+                            "csv-split row field count exceeds column count",
+                        ));
+                    }
+                    fields_per_row.push(f);
                     pos += 2;
                 }
                 let sel_len = ncols.div_ceil(4);
-                if pos + sel_len + ncols * 4 > payload.len() {
+                let tail_header = sel_len
+                    .checked_add(ncols.checked_mul(4).ok_or_else(|| {
+                        crate::error::RcnError::corrupt_block("csv-split ncols overflow")
+                    })?)
+                    .ok_or_else(|| {
+                        crate::error::RcnError::corrupt_block("csv-split header overflow")
+                    })?;
+                if tail_header > payload.len().saturating_sub(pos) {
                     return Err(crate::error::RcnError::CorruptBlock(
                         "csv-split selectors/col_lens overrun payload".into(),
                     ));
@@ -790,31 +956,48 @@ impl BwtPipeline {
                 }
                 let mut columns = Vec::with_capacity(ncols);
                 for (i, &clen) in col_lens.iter().enumerate() {
-                    if pos + clen > payload.len() {
+                    if clen > payload.len().saturating_sub(pos) {
                         return Err(crate::error::RcnError::CorruptBlock(format!(
                             "csv-split column {i} length {clen} overruns payload"
                         )));
                     }
                     let pipe = unpack_selector(selectors, i);
-                    columns.push(decode_stream_pick(&payload[pos..pos + clen], pipe));
+                    columns.push(decode_stream_pick_bounded(
+                        &payload[pos..pos + clen],
+                        pipe,
+                        max_out,
+                    )?);
                     pos += clen;
                 }
-                crate::csv_split::join(&crate::csv_split::CsvStreams {
-                    delim,
-                    columns,
-                    fields_per_row,
-                    trailing_newline,
-                })
+                crate::csv_split::join_bounded(
+                    &crate::csv_split::CsvStreams {
+                        delim,
+                        columns,
+                        fields_per_row,
+                        trailing_newline,
+                    },
+                    payload_orig_len,
+                    max_out,
+                )
             }
             BwtPipeline::XmlSplit => {
-                let (orig_len, selector, parts) = unpack_marked_streams(payload, 3)?;
+                let (payload_orig_len, selector, parts) = unpack_marked_streams(payload, 3)?;
+                if payload_orig_len > max_out {
+                    return Err(crate::error::RcnError::corrupt_block(
+                        "xml-split original length exceeds output limit",
+                    ));
+                }
                 crate::xml_split::join(
                     &crate::xml_split::XmlStreams {
-                        tags: decode_stream_pick(parts[0], selector & 0x3),
-                        attrs: decode_stream_pick(parts[1], (selector >> 2) & 0x3),
-                        text: decode_stream_pick(parts[2], (selector >> 4) & 0x3),
+                        tags: decode_stream_pick_bounded(parts[0], selector & 0x3, max_out)?,
+                        attrs: decode_stream_pick_bounded(
+                            parts[1],
+                            (selector >> 2) & 0x3,
+                            max_out,
+                        )?,
+                        text: decode_stream_pick_bounded(parts[2], (selector >> 4) & 0x3, max_out)?,
                     },
-                    orig_len,
+                    payload_orig_len,
                 )
             }
             BwtPipeline::XwrtBwtMtfRle => {
@@ -823,25 +1006,46 @@ impl BwtPipeline {
                         "xwrt payload truncated".into(),
                     ));
                 }
-                let orig_len = read_u32_le(payload, 0)
-                    .map_err(crate::error::RcnError::CorruptBlock)?
-                    as usize;
-                let encoded_len = read_u32_le(payload, 4)
-                    .map_err(crate::error::RcnError::CorruptBlock)?
-                    as usize;
-                if payload.len() < 8 + encoded_len {
+                let payload_orig_len =
+                    read_u32_le(payload, 0).map_err(crate::error::RcnError::CorruptBlock)? as usize;
+                if payload_orig_len > max_out {
+                    return Err(crate::error::RcnError::corrupt_block(
+                        "xwrt original length exceeds output limit",
+                    ));
+                }
+                let encoded_len =
+                    read_u32_le(payload, 4).map_err(crate::error::RcnError::CorruptBlock)? as usize;
+                let body_end = 8usize.checked_add(encoded_len).ok_or_else(|| {
+                    crate::error::RcnError::corrupt_block("xwrt encoded length overflow")
+                })?;
+                if body_end > payload.len() {
                     return Err(crate::error::RcnError::CorruptBlock(
                         "xwrt encoded body overruns payload".into(),
                     ));
                 }
-                let mtf = bwt_mtf_rle_decode(&payload[8..8 + encoded_len]);
-                Ok(match global_dict {
-                    Some(gd) => crate::model::word::inverse_with_dict(&mtf, orig_len, gd),
+                // The XWRT-transformed intermediate can be somewhat larger than
+                // the original text (3-byte escape tokens for 2-char words), so
+                // bound the intermediate at 2x the final output cap while the
+                // dict inverse below enforces the exact `max_out` limit.
+                let intermediate_cap = max_out.saturating_mul(2).saturating_add(4);
+                let mtf = bwt_mtf_rle_decode_bounded(&payload[8..body_end], intermediate_cap)?;
+                match global_dict {
+                    Some(gd) => crate::model::word::inverse_with_dict_bounded(
+                        &mtf,
+                        payload_orig_len,
+                        gd,
+                        max_out,
+                    ),
                     None => {
-                        let dict_data = &payload[8 + encoded_len..];
-                        crate::model::word::xwrt_inverse_with_dict(&mtf, orig_len, dict_data)
+                        let dict_data = &payload[body_end..];
+                        crate::model::word::xwrt_inverse_with_dict_bounded(
+                            &mtf,
+                            payload_orig_len,
+                            dict_data,
+                            max_out,
+                        )
                     }
-                })
+                }
             }
         }
     }
@@ -1236,10 +1440,7 @@ mod tests {
         let err = BwtPipeline::JsonSplit
             .decode(&[0u8; 8], 0, None)
             .unwrap_err();
-        assert!(matches!(
-            err,
-            crate::error::RcnError::CorruptBlock(_)
-        ));
+        assert!(matches!(err, crate::error::RcnError::CorruptBlock(_)));
     }
 
     #[test]
@@ -1254,7 +1455,7 @@ mod tests {
         payload.extend_from_slice(&1u16.to_le_bytes()); // fields_per_row[0]
         payload.push(0); // selectors (ceil(1/4)=1)
         payload.extend_from_slice(&100u32.to_le_bytes()); // col_len claims 100
-        // no column body
+                                                          // no column body
         let err = BwtPipeline::CsvSplit
             .decode(&payload, 10, None)
             .unwrap_err();
@@ -1286,5 +1487,55 @@ mod tests {
             .decode(&payload, 100, None)
             .unwrap_err();
         assert!(matches!(err, crate::error::RcnError::JsonSplitError(_)));
+    }
+
+    #[test]
+    fn lzp_decode_bounded_rejects_inflated_header() {
+        // 4-byte header claims a 4 GiB output; no tokens follow.
+        let mut payload = u32::MAX.to_le_bytes().to_vec();
+        payload.push(0);
+        let err = lzp_decode_bounded(&payload, 0, 1024).unwrap_err();
+        assert!(matches!(err, crate::error::RcnError::CorruptBlock(_)));
+    }
+
+    #[test]
+    fn lzp_decode_bounded_rejects_truncated_and_bad_tokens() {
+        assert!(lzp_decode_bounded(&[0, 0], 0, 1024).is_err());
+        // orig=4, literal token with no byte.
+        let mut p = 4u32.to_le_bytes().to_vec();
+        p.push(0);
+        assert!(lzp_decode_bounded(&p, 0, 1024).is_err());
+        // orig=4, match with dist=1 at empty output (invalid).
+        let mut p = 6u32.to_le_bytes().to_vec();
+        p.push(1);
+        p.push(4);
+        p.extend_from_slice(&[0, 0, 1]);
+        assert!(lzp_decode_bounded(&p, 0, 1024).is_err());
+    }
+
+    #[test]
+    fn bwt_inverse_rejects_out_of_range_primary_index() {
+        // BWT body of 1 byte with primary index 5 (>= n=1) must error, not panic.
+        let mut data = vec![b'a'];
+        data.extend_from_slice(&5u32.to_le_bytes());
+        let err = bwt_inverse_bounded(&data, 1024).unwrap_err();
+        assert!(matches!(err, crate::error::RcnError::CorruptBlock(_)));
+    }
+
+    #[test]
+    fn rle0_inverse_bounded_rejects_expansion_past_limit() {
+        // 100 pairs of 0xFF,0xFF expand to 25,500 bytes.
+        let data = vec![0xFFu8; 200];
+        let err = rle0_inverse_bounded(&data, 1024).unwrap_err();
+        assert!(matches!(err, crate::error::RcnError::CorruptBlock(_)));
+    }
+
+    #[test]
+    fn bwt_decode_bounded_rejects_oversize_output() {
+        let text = b"the quick brown fox. \n".repeat(50);
+        let encoded = bwt_mtf_rle_encode(&text);
+        assert!(bwt_mtf_rle_decode_bounded(&encoded, text.len()).is_ok());
+        let err = bwt_mtf_rle_decode_bounded(&encoded, text.len() - 1).unwrap_err();
+        assert!(matches!(err, crate::error::RcnError::CorruptBlock(_)));
     }
 }

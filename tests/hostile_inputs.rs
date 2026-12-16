@@ -4,8 +4,10 @@
 //! return `Ok` or `Err`, never panic, and bounded decode must never exceed its
 //! limit. The cargo-fuzz targets in `fuzz/` go deeper when run explicitly.
 
+use rcn::bwt::BwtPipeline;
 use rcn::codec::{
-    compress_mode, decompress, decompress_archive_bounded, decompress_bounded, CodecMode,
+    compress_archive, compress_mode, decompress, decompress_archive_bounded, decompress_bounded,
+    CodecMode,
 };
 use rcn::error::RcnError;
 
@@ -56,13 +58,147 @@ fn mutated_containers_never_panic() {
     }
 }
 
+fn tiny_input() -> Vec<u8> {
+    let mut v = b"rcnrcnrcnrcn the quick brown fox\n".repeat(4);
+    v.extend_from_slice(&[0u8, 1, 2, 3, 0x55, 0x89, 0xE5, 0xFF, 0xD0]);
+    v
+}
+
 #[test]
 fn truncated_containers_never_panic() {
-    let base = container(CodecMode::Wire);
-    for n in 0..base.len().min(80) {
-        let _ = decompress_bounded(&base[..n], 1024);
-        let _ = decompress_archive_bounded(&base[..n], 1024);
+    let tiny = tiny_input();
+    let modes = [
+        CodecMode::Wire,
+        CodecMode::General,
+        CodecMode::Fast,
+        CodecMode::Hybrid,
+        CodecMode::Slow,
+    ];
+    for mode in modes {
+        let base = compress_mode(&tiny, mode).expect("compress");
+        for n in 0..=base.len() {
+            if let Ok(out) = decompress_bounded(&base[..n], tiny.len() + 64) {
+                assert!(out.len() <= tiny.len() + 64);
+            }
+            if let Ok(members) = decompress_archive_bounded(&base[..n], tiny.len() + 64) {
+                let total: usize = members.iter().map(|(_, b)| b.len()).sum();
+                assert!(total <= tiny.len() + 64);
+            }
+        }
     }
+
+    // Named-member (v2) archive with one non-empty and one empty member.
+    let empty: &[u8] = b"";
+    let members: [(&str, &[u8]); 2] = [("a.txt", tiny.as_slice()), ("empty", empty)];
+    let arc = compress_archive(&members, CodecMode::Hybrid).expect("archive compress");
+    for n in 0..=arc.len() {
+        if let Ok(out) = decompress_bounded(&arc[..n], tiny.len() + 64) {
+            assert!(out.len() <= tiny.len() + 64);
+        }
+        if let Ok(got) = decompress_archive_bounded(&arc[..n], tiny.len() + 64) {
+            let total: usize = got.iter().map(|(_, b)| b.len()).sum();
+            assert!(total <= tiny.len() + 64);
+        }
+    }
+}
+
+#[test]
+fn single_byte_flip_sweep_never_panics() {
+    let tiny = tiny_input();
+    for mode in [
+        CodecMode::Wire,
+        CodecMode::General,
+        CodecMode::Fast,
+        CodecMode::Hybrid,
+    ] {
+        let base = compress_mode(&tiny, mode).expect("compress");
+        for i in 0..base.len() {
+            for flip in [0x01u8, 0x80u8] {
+                let mut c = base.clone();
+                c[i] ^= flip;
+                if let Ok(out) = decompress_bounded(&c, 64 * 1024) {
+                    assert!(out.len() <= 64 * 1024, "bounded decode exceeded limit");
+                }
+                let _ = decompress_archive_bounded(&c, 64 * 1024);
+            }
+        }
+    }
+}
+
+#[test]
+fn crafted_transform_lengths_fail_before_allocation() {
+    // JSON split payload declaring a 4 GiB original length with empty streams.
+    let mut json = Vec::new();
+    json.extend_from_slice(&u32::MAX.to_le_bytes()); // orig_len
+    json.push(0); // selector
+    for _ in 0..3 {
+        json.extend_from_slice(&0u32.to_le_bytes()); // 3 length prefixes
+    }
+    assert!(BwtPipeline::JsonSplit
+        .decode_bounded(&json, json.len(), None, 1024)
+        .is_err());
+
+    // XML split payload declaring a 4 GiB original length.
+    let mut xml = Vec::new();
+    xml.extend_from_slice(&u32::MAX.to_le_bytes());
+    xml.push(0);
+    for _ in 0..2 {
+        xml.extend_from_slice(&0u32.to_le_bytes());
+    }
+    assert!(BwtPipeline::XmlSplit
+        .decode_bounded(&xml, xml.len(), None, 1024)
+        .is_err());
+
+    // XWRT payload declaring a 4 GiB original length with an empty body.
+    let mut xwrt = Vec::new();
+    xwrt.extend_from_slice(&u32::MAX.to_le_bytes()); // orig_len
+    xwrt.extend_from_slice(&0u32.to_le_bytes()); // encoded_len
+    assert!(BwtPipeline::XwrtBwtMtfRle
+        .decode_bounded(&xwrt, xwrt.len(), None, 1024)
+        .is_err());
+
+    // CSV payload declaring a 4 GiB original length.
+    let mut csv = Vec::new();
+    csv.extend_from_slice(&u32::MAX.to_le_bytes());
+    csv.push(b',');
+    csv.push(1);
+    csv.extend_from_slice(&0u16.to_le_bytes()); // ncols
+    csv.extend_from_slice(&0u32.to_le_bytes()); // nrows
+    assert!(BwtPipeline::CsvSplit
+        .decode_bounded(&csv, csv.len(), None, 1024)
+        .is_err());
+
+    // CSV row field count > ncols must be rejected before building output.
+    let mut csv_bad = Vec::new();
+    csv_bad.extend_from_slice(&64u32.to_le_bytes()); // orig_len (under cap)
+    csv_bad.push(b',');
+    csv_bad.push(1);
+    csv_bad.extend_from_slice(&1u16.to_le_bytes()); // ncols = 1
+    csv_bad.extend_from_slice(&1u32.to_le_bytes()); // nrows = 1
+    csv_bad.extend_from_slice(&2u16.to_le_bytes()); // fields_per_row = 2 (> ncols)
+    csv_bad.push(0); // selector (1 byte for 1 col)
+    csv_bad.extend_from_slice(&4u32.to_le_bytes()); // column length
+    csv_bad.extend_from_slice(&0u32.to_le_bytes()); // one empty cell
+    assert!(BwtPipeline::CsvSplit
+        .decode_bounded(&csv_bad, csv_bad.len(), None, 1024)
+        .is_err());
+
+    // CSV payload whose declared orig_len disagrees with the merged output.
+    let mut csv_short = Vec::new();
+    csv_short.extend_from_slice(&8u32.to_le_bytes()); // claims 8 bytes
+    csv_short.push(b',');
+    csv_short.push(1);
+    csv_short.extend_from_slice(&1u16.to_le_bytes());
+    csv_short.extend_from_slice(&2u32.to_le_bytes()); // 2 rows
+    csv_short.extend_from_slice(&1u16.to_le_bytes());
+    csv_short.extend_from_slice(&1u16.to_le_bytes());
+    csv_short.push(0); // selector
+    csv_short.extend_from_slice(&8u32.to_le_bytes()); // column length
+    csv_short.extend_from_slice(&0u32.to_le_bytes()); // empty cell
+    csv_short.extend_from_slice(&0u32.to_le_bytes()); // empty cell
+    assert!(BwtPipeline::CsvSplit
+        .decode_bounded(&csv_short, csv_short.len(), None, 1024)
+        .is_err());
 }
 
 #[test]

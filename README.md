@@ -117,6 +117,7 @@ levels keep them:
   entropy coding.
 - **Mix or entropy-code.** Slow bit CM blends many context models; Fast/General
   use byte CM + interleaved rANS; Wire optionally wraps LZ tokens in order-0
+  rANS with a compact canonical table frame (legacy flag-1 frames still decode);
   rANS.
 
 Stages are modular: swap an engine, re-run `scripts/bench_vs_sota.sh`, keep or
@@ -175,6 +176,9 @@ Because modeling is causal, the decoder reconstructs identical model state from
 the coded stream, so round-trips are lossless. Decompress also checks per-block
 CRC32 and rejects truncated containers, overlong block payloads, and corrupt
 JSON/CSV/XML/XWRT structured transforms (hard error — not an empty output).
+Every transform-internal length (BWT/LZP/RLE0, XWRT, JSON/XML/CSV) is checked
+against the remaining `max_out` budget before allocation, so hostile inner
+headers fail closed instead of forcing oversized allocations.
 
 ## Build
 
@@ -291,12 +295,23 @@ Only Slow/bit-model output is affected (`-19`, and Hybrid Binary/Exec). `-1`,
 1.3. Encoder decisions may differ between versions (e.g. the R7 Random fast
 path) without changing decode compatibility.
 
+**Side-stream table frames (post-1.5.0 writer change):** order-0 rANS table
+frames used by the wire token stream and DP-LZP match side-streams now emit the
+compact canonical layout under flag `2` (`FLAG_FSE_COMPACT`). Decoders still
+read the legacy flag `1` layout, so old files remain readable. Decoders built
+before this change reject flag `2` and fail closed (`wire: unknown flag 2` or a
+corrupt side-stream error); raw (flag `0`) side-streams are unaffected. The
+container layout version stays v1/v2; bump the crate/`CODEC_VERSION` on the
+release that ships this writer change.
+
 ### Library integration contract
 
 - **Untrusted input:** use `decompress_bounded(data, max_out)` /
   `decompress_archive_bounded`. The unbounded `decompress` is for trusted local
-  data only. Errors distinguish `LimitExceeded`, `UnsupportedVersion`,
-  `CorruptBlock`, `CrcMismatch` and `TruncatedStream`.
+  data only. `max_out` bounds every allocation stage, including transform
+  intermediates (`BwtPipeline::decode_bounded`). Errors distinguish
+  `LimitExceeded`, `UnsupportedVersion`, `CorruptBlock`, `CrcMismatch` and
+  `TruncatedStream`; transform inner-length violations return `CorruptBlock`.
 - **Threads and allocator:** the library spawns no threads and installs no global
   allocator unless the `cli` feature (rayon + mimalloc) is enabled. A daemon
   should depend on it with `default-features = false, features = ["bwt_libsais"]`.

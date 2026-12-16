@@ -34,8 +34,10 @@ const EMPTY: u32 = u32::MAX;
 
 /// Payload flag: raw LZ tokens.
 const FLAG_RAW: u8 = 0;
-/// Payload flag: order-0 rANS over the token stream.
+/// Payload flag: order-0 rANS over the token stream (legacy table layout).
 const FLAG_FSE: u8 = 1;
+/// Payload flag: order-0 rANS over the token stream (compact table layout).
+const FLAG_FSE_COMPACT: u8 = 2;
 
 /// Reusable encoder scratch. The codec keeps one per worker thread so wire
 /// blocks do not allocate and zero fresh tables for every block.
@@ -198,11 +200,12 @@ pub fn compress_with(data: &[u8], scratch: &mut WireScratch) -> Vec<u8> {
     let tokens = lz_encode(data, scratch);
     let (flag, packed) = side_fse::pack_side_stream(&tokens);
     let mut out = Vec::with_capacity(1 + packed.len());
-    if flag == side_fse::FLAG_FSE {
-        out.push(FLAG_FSE);
-    } else {
-        out.push(FLAG_RAW);
-    }
+    let wire_flag = match flag {
+        side_fse::FLAG_FSE => FLAG_FSE,
+        side_fse::FLAG_FSE_COMPACT => FLAG_FSE_COMPACT,
+        _ => FLAG_RAW,
+    };
+    out.push(wire_flag);
     out.extend_from_slice(&packed);
     out
 }
@@ -220,18 +223,11 @@ pub fn decompress(src: &[u8], orig_len: usize) -> Result<Vec<u8>> {
         return Err(RcnError::corrupt_block("wire: empty payload"));
     }
     let tokens = match src[0] {
-        FLAG_RAW | FLAG_FSE => {
-            let flag = if src[0] == FLAG_FSE {
-                side_fse::FLAG_FSE
-            } else {
-                side_fse::FLAG_RAW
-            };
-            side_fse::unpack_side_stream(
-                flag,
-                &src[1..],
-                orig_len.saturating_mul(8).max(1024),
-            )
-            .map_err(|()| RcnError::corrupt_block("wire: token entropy"))?
+        FLAG_RAW | FLAG_FSE | FLAG_FSE_COMPACT => {
+            // Wire flags mirror the side-stream flags 1:1 (0 raw, 1 legacy FSE,
+            // 2 compact FSE).
+            side_fse::unpack_side_stream(src[0], &src[1..], orig_len.saturating_mul(8).max(1024))
+                .map_err(|()| RcnError::corrupt_block("wire: token entropy"))?
         }
         other => {
             return Err(RcnError::corrupt_block(format!(
@@ -583,6 +579,18 @@ mod tests {
         assert!(decompress(&[0x10, 16], 8).is_err());
         // Zero offset is never valid.
         assert!(decompress(&[0x00, 0x00, 0x00], 4).is_err());
+    }
+
+    #[test]
+    fn legacy_fse_flag_still_decodes() {
+        let data = b"rcnrcnrcn".repeat(500);
+        let mut scratch = WireScratch::new();
+        let tokens = lz_encode(&data, &mut scratch);
+        let legacy = side_fse::compress_order0(&tokens);
+        let mut frame = vec![FLAG_FSE];
+        frame.extend_from_slice(&legacy);
+        let back = decompress(&frame, data.len()).expect("legacy FSE decode");
+        assert_eq!(back, data);
     }
 
     #[test]

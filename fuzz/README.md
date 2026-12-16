@@ -14,5 +14,18 @@ Seeds in `fuzz/corpus/decode/` cover valid wire/general containers plus crafted
 headers (bad magic, bad version, absurd block/member counts, truncation).
 Artifacts land in `fuzz/artifacts/` and are gitignored.
 
-Run this for 24 h before any "hostile-input hardened" claim, and add any
+`roundtrip` fuzzes the encoder direction too: arbitrary input bytes are
+compressed through every `CodecMode` (wire/general/fast/hybrid/slow; capped to
+2–8 KiB so CM modes stay fast), decoded back, checked for byte-exact equality,
+deterministic encode output, and bounded-decode rejection one byte over the
+cap. Selectors with bit 7 set also exercise named-member `compress_archive` /
+`decompress_archive_bounded`.
+
+```bash
+cargo +nightly fuzz run roundtrip -- -max_total_time=3600 -timeout=10 -ignore_timeouts=1
+```
+
+Seeds in `fuzz/corpus/roundtrip/` cover repetitive and structured inputs.
+
+Run both for 24 h before any "hostile-input hardened" claim, and add any
 finding's reproducer to `tests/hostile_inputs.rs`.

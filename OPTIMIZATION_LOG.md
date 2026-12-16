@@ -2,14 +2,32 @@
 
 > Historical planning log (pre-1.5). Current measured status:
 > [BENCHMARKS.md](BENCHMARKS.md#2026-12-12-status-full-silesia-and-p2p-measurements)
-> and the README status block. Test count: `cargo test --release` (233).
+> and the README status block. Test count: `cargo test --release` (247).
 
-Last updated: 2026-12-03
-Test status: 233 (`cargo test --release`; 2026-12-12)
+Last updated: 2026-12-15
+Test status: 247 (`cargo test --release`; 2026-12-15)
 Headline benches: W1–W7 on 2026-09-11; levels `-1`/`-3` + dual scorecards 2026-09-12 (README).
 
 Human-readable TODO, A/B history, and CI notes: [DEVELOPMENT.md](DEVELOPMENT.md).
 Product overview and headline benches: [README.md](README.md).
+
+---
+
+## 2026-12-15 hardening + format pass (Puffin-inspired)
+
+Reviewed Chromium's `third_party/puffin` (deterministic deflate re-compressor)
+for transferable practices; P2P update patching is out of scope. Adopted three
+engineering items, no compression-model changes:
+
+| item | change |
+|---|---|
+| Fuzzing both directions | new `fuzz/fuzz_targets/roundtrip.rs` (every `CodecMode`, deterministic encode, cap check, named-member archives) + seeds/docs; expanded `tests/hostile_inputs.rs` to full prefix-truncation matrix per mode, v2 archive with empty member, single-byte flip sweep, crafted inflated transform payloads. Test count 233 -> 247. |
+| Bounded transform decode | B22–B25: inner transform lengths (`orig_len`/`nrows`/`ncols`) validated against remaining `max_out` before allocation in BWT/LZP/RLE0/MTF, XWRT inverse, JSON/XML merge, CSV join; CSV rejects `fields_per_row > ncols`; BWT primary-index bounds check; LZP fails closed on truncation; checked split-header arithmetic. |
+| Compact side-stream table frame | `entropy/side_fse.rs` emits `FLAG_FSE_COMPACT` (2): varint length + smallest of bitmap/present-list/absent-list + varint freqs with repeat marker; canonical deterministic encoder, strict decoder, legacy flag 1 retained. Pre-change decoders fail closed on flag 2 (see README compatibility note). |
+
+No throughput or full-corpus ratio re-benchmark was run; compression decisions
+other than smaller FSE side-stream table headers are unchanged. `man/rcn.1` CLI
+contract unchanged.
 
 ---
 

@@ -213,18 +213,33 @@ pub fn merge(
                 CHANNEL_KEY => {
                     check_stream_bounds(ki, len, keys.len(), "keys")
                         .map_err(crate::error::RcnError::JsonSplitError)?;
+                    if out.len().checked_add(len).is_none_or(|n| n > original_len) {
+                        return Err(crate::error::RcnError::JsonSplitError(
+                            "merged JSON exceeds declared original length".into(),
+                        ));
+                    }
                     out.extend_from_slice(&keys[ki..ki + len]);
                     ki += len;
                 }
                 CHANNEL_VALUE => {
                     check_stream_bounds(vi, len, vals.len(), "string_values")
                         .map_err(crate::error::RcnError::JsonSplitError)?;
+                    if out.len().checked_add(len).is_none_or(|n| n > original_len) {
+                        return Err(crate::error::RcnError::JsonSplitError(
+                            "merged JSON exceeds declared original length".into(),
+                        ));
+                    }
                     out.extend_from_slice(&vals[vi..vi + len]);
                     vi += len;
                 }
                 CHANNEL_NUMBER => {
                     check_stream_bounds(ni, len, nums.len(), "numbers")
                         .map_err(crate::error::RcnError::JsonSplitError)?;
+                    if out.len().checked_add(len).is_none_or(|n| n > original_len) {
+                        return Err(crate::error::RcnError::JsonSplitError(
+                            "merged JSON exceeds declared original length".into(),
+                        ));
+                    }
                     out.extend_from_slice(&nums[ni..ni + len]);
                     ni += len;
                 }
@@ -235,6 +250,11 @@ pub fn merge(
                 }
             }
         } else {
+            if out.len() >= original_len {
+                return Err(crate::error::RcnError::JsonSplitError(
+                    "merged JSON exceeds declared original length".into(),
+                ));
+            }
             out.push(b);
             si += 1;
         }

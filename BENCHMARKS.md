@@ -37,6 +37,15 @@ Notes from the same pass:
 - Codec version: **1.5.0** (`CODEC_VERSION`). Container layout is still v1/v2;
   1.5 bit-model blocks set flag bit 1 (persistent cascade) and are rejected by
   1.3 decoders (CRC), while 1.5 reads 1.0-1.3 files.
+- **Post-measurement writer note (2026-12-15):** the tables above were measured
+  before the compact side-stream table frame (`FLAG_FSE_COMPACT`, flag 2) and
+  bounded-transform-decode hardening. Wire token streams and DP-LZP match
+  side-streams now emit smaller canonical rANS table headers when order-0
+  coding is chosen; raw side-streams and all modeling/matching decisions are
+  unchanged, so ratios can only improve slightly on FSE-coded blocks and
+  throughput is expected to be unchanged. These totals were **not re-run**;
+  re-benchmark before publishing updated scorecards. Old flag-1 files still
+  decode; pre-change decoders fail closed on flag 2.
 - Raw data, method, and caveats:
   `spikes/results/2026-12-12-aa64042/summary.md` (reproduced by
   `spikes/run_all.sh`); earlier hand-run: `2026-12-12-f3349b3/`.

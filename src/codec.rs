@@ -241,24 +241,26 @@ fn inverse_transform_for_method(
     decoded: Vec<u8>,
     orig_len: usize,
     global_dict: Option<&XwrtDictionary>,
+    max_out: usize,
 ) -> Result<Vec<u8>> {
     match method {
-        METHOD_BYTE_BWT_MTF_RLE | METHOD_BWT_MTF_RLE => Ok(bwt::bwt_mtf_rle_decode(&decoded)),
+        METHOD_BYTE_BWT_MTF_RLE | METHOD_BWT_MTF_RLE => {
+            bwt::BwtPipeline::BwtMtfRle.decode_bounded(&decoded, orig_len, global_dict, max_out)
+        }
         METHOD_BYTE_LZP_BWT_MTF | METHOD_LZP_BWT_MTF => {
-            let mtf = bwt::bwt_mtf_decode(&decoded);
-            Ok(bwt::lzp_decode(&mtf, orig_len))
+            bwt::BwtPipeline::LzpBwtMtf.decode_bounded(&decoded, orig_len, global_dict, max_out)
         }
         METHOD_BYTE_JSON_SPLIT | METHOD_JSON_SPLIT => {
-            bwt::BwtPipeline::JsonSplit.decode(&decoded, orig_len, global_dict)
+            bwt::BwtPipeline::JsonSplit.decode_bounded(&decoded, orig_len, global_dict, max_out)
         }
         METHOD_BYTE_XWRT_BWT_MTF_RLE | METHOD_XWRT_BWT_MTF_RLE => {
-            bwt::BwtPipeline::XwrtBwtMtfRle.decode(&decoded, orig_len, global_dict)
+            bwt::BwtPipeline::XwrtBwtMtfRle.decode_bounded(&decoded, orig_len, global_dict, max_out)
         }
         METHOD_BYTE_CSV_SPLIT | METHOD_CSV_SPLIT => {
-            bwt::BwtPipeline::CsvSplit.decode(&decoded, orig_len, global_dict)
+            bwt::BwtPipeline::CsvSplit.decode_bounded(&decoded, orig_len, global_dict, max_out)
         }
         METHOD_BYTE_XML_SPLIT | METHOD_XML_SPLIT => {
-            bwt::BwtPipeline::XmlSplit.decode(&decoded, orig_len, global_dict)
+            bwt::BwtPipeline::XmlSplit.decode_bounded(&decoded, orig_len, global_dict, max_out)
         }
         METHOD_BYTE_EXEC_E8E9 | METHOD_EXEC => Ok(crate::model::e8e9::e8e9_inverse(&decoded)),
         _ => Ok(decoded),
@@ -1887,6 +1889,7 @@ where
                 decoded,
                 entry.orig_len as usize,
                 global_dict.as_ref(),
+                max_out.saturating_sub(out.len()),
             )?
         } else {
             let kind = kind_for_method(entry.method)?;
@@ -1925,6 +1928,7 @@ where
                 decoded.clone(),
                 entry.orig_len as usize,
                 global_dict.as_ref(),
+                max_out.saturating_sub(out.len()),
             )?;
             if matches!(
                 kind,

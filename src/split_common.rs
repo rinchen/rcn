@@ -28,7 +28,7 @@ pub fn emit_marked_fragment(
 #[must_use]
 pub fn parse_marked_fragment(s: &[u8], si: usize) -> Option<(usize, u8, usize)> {
     // Need prefix + 4 length bytes + 1 channel = 6 bytes total (si..si+5 inclusive).
-    if si + 5 >= s.len() {
+    if si.checked_add(5)? >= s.len() {
         return None;
     }
     let len = u32::from_le_bytes([s[si + 1], s[si + 2], s[si + 3], s[si + 4]]) as usize;
@@ -43,7 +43,8 @@ pub fn check_stream_bounds(
     total: usize,
     name: &str,
 ) -> Result<(), String> {
-    if start + len > total {
+    let end = start.checked_add(len);
+    if end.is_none_or(|end| end > total) {
         Err(format!(
             "stream '{name}' exhausted: need {len} bytes at offset {start}, only {} remaining",
             total.saturating_sub(start)
@@ -79,22 +80,25 @@ pub fn write_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
 ///
 /// Returns `(bytes, new_pos)` or an error string on truncation/overrun.
 pub fn read_len_prefixed(buf: &[u8], pos: usize) -> Result<(Vec<u8>, usize), String> {
-    if pos + 4 > buf.len() {
+    if pos.checked_add(4).is_none_or(|end| end > buf.len()) {
         return Err(format!("truncated length prefix at offset {pos}"));
     }
     let len = u32::from_le_bytes([buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]]) as usize;
     let start = pos + 4;
-    if start + len > buf.len() {
+    let end = start
+        .checked_add(len)
+        .ok_or_else(|| format!("length-prefixed blob length overflow at offset {start}"))?;
+    if end > buf.len() {
         return Err(format!(
             "length-prefixed blob of {len} bytes at offset {start} overruns buffer"
         ));
     }
-    Ok((buf[start..start + len].to_vec(), start + len))
+    Ok((buf[start..end].to_vec(), end))
 }
 
 /// Read a little-endian `u32` at `pos`, or error if truncated.
 pub fn read_u32_le(buf: &[u8], pos: usize) -> Result<u32, String> {
-    if pos + 4 > buf.len() {
+    if pos.checked_add(4).is_none_or(|end| end > buf.len()) {
         return Err(format!("truncated u32 at offset {pos}"));
     }
     Ok(u32::from_le_bytes([
@@ -107,7 +111,7 @@ pub fn read_u32_le(buf: &[u8], pos: usize) -> Result<u32, String> {
 
 /// Read a little-endian `u16` at `pos`, or error if truncated.
 pub fn read_u16_le(buf: &[u8], pos: usize) -> Result<u16, String> {
-    if pos + 2 > buf.len() {
+    if pos.checked_add(2).is_none_or(|end| end > buf.len()) {
         return Err(format!("truncated u16 at offset {pos}"));
     }
     Ok(u16::from_le_bytes([buf[pos], buf[pos + 1]]))
