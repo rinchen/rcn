@@ -6,6 +6,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-27
+
 ### Added
 
 - Security policy, contribution guide, code of conduct, issue/PR templates,
@@ -167,7 +169,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 
 - Initial public crate release.
 
-[Unreleased]: https://github.com/rinchen/rcn/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/rinchen/rcn/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/rinchen/rcn/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/rinchen/rcn/compare/v1.3.1...v1.5.0
 [1.3.1]: https://github.com/rinchen/rcn/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/rinchen/rcn/compare/v1.2.0...v1.3.0
