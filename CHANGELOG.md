@@ -6,6 +6,15 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 
 ## [Unreleased]
 
+### Fixed
+
+- Release workflow now generates the CycloneDX SBOM with the expected
+  `rcn-vX.Y.Z.cdx.json` filename.
+
+### Changed
+
+- Refreshed locked Rust dependencies.
+
 ## [1.5.1] - 2026-12-27
 
 ### Added
