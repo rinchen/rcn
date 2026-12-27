@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 """S4: small CRDT-like objects — rcn vs zstd with a trained dictionary.
 
 Trains a zstd dictionary on the train half, then measures the held-out half

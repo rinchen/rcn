@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! PPMd-style model with Secondary Escape Estimation (SEE) and sparse de Bruijn contexts.
 //!
 //! Extends the PPM approach from `ppm.rs` with several PAQ/PPMd techniques:

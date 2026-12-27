@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! LZP pre-stage with hash chains and cross-block persistence.
 //!
 //! Long-range repetition needs a real LDM-style window. zstd-1 uses up to 8MB;

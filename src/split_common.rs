@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Shared framing helpers for JSON/CSV/XML stream splitters.
 
 /// Prefix byte that marks a length-prefixed fragment in a structural stream.

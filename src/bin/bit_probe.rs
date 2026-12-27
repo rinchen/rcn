@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Research probe: isolate the bit-CM framework components.
 //!
 //! The full bit stacks all score ~0.675 on a 64 KiB text slice, while the

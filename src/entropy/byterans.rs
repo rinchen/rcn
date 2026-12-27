@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! 256-symbol rANS entropy coder for the byte-level codec path.
 //!
 //! The bit-level path codes each bit against a 2-symbol table (see

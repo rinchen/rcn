@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Byte-level PPM-style entropy codec (the "fast" path).
 //!
 //! The bit path (see [`crate::codec`]) runs eight model-predict + mixer-mix +

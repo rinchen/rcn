@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Research probe: compare the bit-CM model stacks on one file.
 //!
 //! Slow mode (-19) is currently worse than -9 on text, so this isolates

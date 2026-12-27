@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! RCN1 readability: containers produced before the persistent-cascade flag
 //! (2026-12) must still decode byte-exactly.
 

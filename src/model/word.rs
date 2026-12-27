@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Word/string model for text compression.
 //!
 //! Adds a **word dictionary model** that tokenizes text into word symbols and

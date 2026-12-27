@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 // rcn library root
 
 // The bit-probability / entropy math performs deliberate numeric casts (u16/u32 <-> f32/f64,

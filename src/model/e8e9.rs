@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! E8E9 transform for x86/AMD64 executables.
 //!
 //! In x86 machine code, the E8 (call) and E9 (jmp near) instructions encode

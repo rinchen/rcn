@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Sparse / stride context model.
 //!
 //! Instead of the dense last-`order` bytes, this model hashes a sparse set of positions

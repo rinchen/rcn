@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Bit-level predictors (context models) that feed the logistic mixer.
 //!
 //! Each model emits P(bit==1) in `[1, 4095]` (12-bit) and is updated causally after

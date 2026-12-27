@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Throughput benches for the hot paths that are easy to regress silently:
 //! the wire LZ engine, its entropy wrapper, and the byte rANS coder.
 //!

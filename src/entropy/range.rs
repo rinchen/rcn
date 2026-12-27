@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Entropy backend for `rcn`: a **bit coder** built on the audited [`ans`] rANS crate.
 //!
 //! `rcn` models data bit-by-bit (the logistic mixer emits a probability per bit), so

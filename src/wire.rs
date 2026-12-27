@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Level `-1` / `-1` wire engine: hash-chain LZ77 + optional order-0 rANS.
 //!
 //! Token stream is LZ4-style (`token`, extra lengths, literals, `u16` offset).

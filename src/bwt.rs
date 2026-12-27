@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Burrows-Wheeler transform + Move-To-Front + RLE0 pipeline for Text blocks.
 //!
 //! BWT groups similar contexts together, turning long-range repetitions (e.g. repeated

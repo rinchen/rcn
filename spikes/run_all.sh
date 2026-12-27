@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 # Regenerate every published spike number with one command.
 set -euo pipefail
 cd "$(dirname "$0")/.."

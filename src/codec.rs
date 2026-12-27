@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Core codec: glue the classifier, bit models, two-level logistic mixer, rANS backend,
 //! and the `RCN1` container into `compress` / `decompress`.
 //!

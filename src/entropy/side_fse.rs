@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Order-0 FSE-family entropy coding for the DP-LZP match side-stream.
 //!
 //! Uses the existing byte rANS (`RansByteEncoder` / `RansByteDecoder`) as an

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! SSE (Secondary Similarity Estimator) + APM (Adaptive Probability Mapping) cascade.
 //!
 //! PAQ8 and CMIX use a multi-stage probability refinement pipeline after the

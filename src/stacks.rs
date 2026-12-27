@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Benchmark-only model-stack builders for config comparison.
 //!
 //! These builders are intentionally public so comparison binaries can exercise the

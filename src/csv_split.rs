@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! CSV-aware column-stream splitting for specialized modeling.
 //!
 //! Spreadsheet-like CSV/TSV compresses poorly as a single byte stream because

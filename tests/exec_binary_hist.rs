@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Regression: the fast/General byte path must round-trip across an
 //! Exec -> Binary block transition.
 //!

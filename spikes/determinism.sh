@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 # Verify encoder determinism across rayon thread counts.
 set -euo pipefail
 cd "$(dirname "$0")/.."

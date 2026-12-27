@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 """Verify spikes/corpus against its MANIFEST.json.
 
 Missing, mismatched or extra files make the corpus unreproducible; exit 1.

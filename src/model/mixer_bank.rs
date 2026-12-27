@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Two-level context-mixing hierarchy: bank mixers → global mixer → master mixer.
 //!
 //! CMIX / PAQ8 use a multi-layer mixer stack:

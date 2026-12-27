@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Order-N adaptive bit model with per-context bit frequency counts.
 //!
 //! Context is the last `order` bytes (or fewer at the start of a block). Each context

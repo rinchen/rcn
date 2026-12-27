@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! `rcn` command-line interface.
 //!
 //! Subcommands: `compress`, `decompress`, `bench` (vs a corpus directory), and

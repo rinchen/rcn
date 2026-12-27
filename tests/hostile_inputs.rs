@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Hostile-input regression suite.
 //!
 //! Runs in normal CI (no nightly, no cargo-fuzz): mutated containers must

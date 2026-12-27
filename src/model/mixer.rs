@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Online logistic mixer — the novel core of `rcn`.
 //!
 //! Each base model emits a 12-bit probability of bit==1. The mixer fuses them with a

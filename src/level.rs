@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! User-facing compression levels and the peer class each one is scored against.
 //!
 //! CLI accepts both `1`/`3`/`9`/`19` and `-1`/`-3`/`-9`/`-19`.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Self-describing container format for `rcn` (`RCN1`).
 //!
 //! v1 layout: `[MAGIC(4)][Header(7)][optional global dict][BlockEntry * num_blocks (13 each)][payloads…]`.

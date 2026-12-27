@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Indirect context model + DMC (Dynamic Markov Compression).
 //!
 //! **Indirect contexts**: instead of keying predictions directly on the last

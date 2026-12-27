@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Fast direct-addressed context counter table for the bit models.
 //!
 //! Originally each context model keyed its `[count0, count1]` tallies in a

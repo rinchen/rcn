@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Lazy multi-context LZP pre-stage.
 //!
 //! Extends the base LZP with two zstd-inspired techniques:

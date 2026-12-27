@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Micro neural mixer — StateSMix / GLN style.
 //!
 //! A small Mamba-style state-space model (SSM) trained **online** during
