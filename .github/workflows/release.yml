@@ -161,7 +161,8 @@ jobs:
           TAG: ${{ needs.release.outputs.tag }}
         run: |
           cargo install cargo-cyclonedx --version 0.5.10
-          cargo cyclonedx --format json --spec-version 1.5 --override-filename "rcn-${TAG}.cdx.json"
+          # --override-filename is a prefix; cargo-cyclonedx still appends ".json".
+          cargo cyclonedx --format json --spec-version 1.5 --override-filename "rcn-${TAG}.cdx"
           mv "rcn-${TAG}.cdx.json" "dist/rcn-${TAG}.cdx.json"
 
       - name: Upload build artifacts
