@@ -105,7 +105,7 @@ fn hash3(a: u8, b: u8, c: u8) -> usize {
 /// Input:  [a0, a1, a2, a3, a4, a5, a6, a7]
 /// Output: [a0, a0+a1, ..., a0+..+a3, a4+a0..a3, ..., a4+..+a7+a0..a3]
 #[inline(always)]
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_avx2")))]
 unsafe fn avx2_prefix_sum_epi32(v: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
     // Step 1: pairwise sums. `_mm256_slli_si256` shifts each 128-bit lane
     // toward higher indices (left), so each element gets the previous one.
@@ -130,7 +130,7 @@ unsafe fn avx2_prefix_sum_epi32(v: std::arch::x86_64::__m256i) -> std::arch::x86
 /// Each chunk: loads 8 u16 counts → widens to u32 → `idx = (cnt*inv)>>20`
 /// → `weighted = idx*BUDGET` → prefix sum → chain offset from previous
 /// chunks → extract to scalar for the threshold/target search.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_avx2")))]
 #[target_feature(enable = "avx2")]
 unsafe fn walk_dist_avx2(
     counts: *const u16,
@@ -141,7 +141,7 @@ unsafe fn walk_dist_avx2(
 ) -> WalkResult {
     use std::arch::x86_64::*;
 
-    let budget = BUDGET as u32;
+    let budget = BUDGET;
     let inv_v = _mm256_set1_epi32(inv as i32);
     let budget_v = _mm256_set1_epi32(budget as i32);
     let mut prev_r: u64 = 0;
@@ -231,7 +231,7 @@ unsafe fn walk_dist_avx2(
             let start = chunk_start + chunk_idx * 8;
             for (i, &cum_val) in buf.iter().enumerate() {
                 let s = start + i;
-                let r = ((cum_val as u64 + FRAC_ROUND) >> FRAC_BITS);
+                let r = (cum_val as u64 + FRAC_ROUND) >> FRAC_BITS;
                 let base_s = (r as i64 - prev_r as i64) as u64;
                 prev_r = r;
                 let f = 1u32 + base_s as u32;
