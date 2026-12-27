@@ -1,0 +1,66 @@
+name: Bug report
+description: Report reproducible incorrect behavior in rcn.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not report security vulnerabilities here. Use the private
+        reporting process in SECURITY.md (GitHub Security Advisories).
+  - type: input
+    id: version
+    attributes:
+      label: rcn version
+      description: Output of `rcn --version` (or the crate version you tested).
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, Rust version if built from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: command
+    attributes:
+      label: Command
+      options:
+        - compress
+        - decompress
+        - bench
+        - self-test
+        - library API
+    validations:
+      required: true
+  - type: input
+    id: level
+    attributes:
+      label: Level or mode
+      description: For example `-1`, `-3`, `-9`, `-19`, `wire`, `general`, `hybrid`.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      description: Include the exact commands and a minimal input if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include error messages, exit status, and whether the container/input is shareable.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context
+      description: Related tests, logs, or measurements.

@@ -250,7 +250,8 @@ the suffix can be stripped. Existing files are not overwritten unless
 ### Installation
 
 `rcn` is installed via `cargo install --locked rcn` or downloaded as a binary
-release from [crates.io](https://crates.io/crates/rcn). The package requires
+release from [GitHub Releases](https://github.com/rinchen/rcn/releases) (the
+crate is also published on [crates.io](https://crates.io/crates/rcn)). The package requires
 Rust toolchain ≥1.86 (`rust-version` in `Cargo.toml`) and an x86_64 (AVX2) or
 arm64 (NEON) processor. On x86_64 (Linux), the AVX2 code path can be disabled
 at build time with `--no-default-features --features no_avx2` — see
@@ -341,6 +342,22 @@ release that ships this writer change.
 | `frame_size` | not applicable (whole-artifact only) |
 | `max_out` | required from the caller; pass it to `decompress_bounded` |
 | `measured_baseline` | loses to `xz -9e`, whole-bundle `brotli -q11`, and `zstd -19 -D`; see [BENCHMARKS.md](BENCHMARKS.md) |
+
+## Project documentation
+
+- [Contributing](CONTRIBUTING.md) — build/test commands, coding standards, and
+  pull request process
+- [Security policy](SECURITY.md) — private vulnerability reporting and
+  supported versions
+- [Security model](docs/SECURITY_MODEL.md) — threat model, trust boundaries,
+  hardening, and limitations
+- [Architecture](docs/ARCHITECTURE.md) — pipeline, modules, and container
+  overview
+- [Testing](docs/TESTING.md) — tests, fuzzing, coverage, and CI checks
+- [Release process](docs/RELEASE.md) — versioning, release assets,
+  verification, and support policy
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Changelog](CHANGELOG.md)
 
 ## License
 
