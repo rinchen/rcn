@@ -44,8 +44,8 @@ fn bit_table(p1: u16) -> &'static FrequencyTable {
 
 /// Bit-level arithmetic encoder over rANS.
 pub struct BitEncoder {
-    pending_bits: Vec<u8>,    // packed bits (LSB first within each byte)
-    pending_probs: Vec<u16>,  // corresponding probabilities
+    pending_bits: Vec<u8>,   // packed bits (LSB first within each byte)
+    pending_probs: Vec<u16>, // corresponding probabilities
     bit_count: usize,
 }
 

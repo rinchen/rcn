@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn round_trip_simple() {
         let code = vec![
-            0x55,             // push rbp
+            0x55, // push rbp
             0x48, 0x89, 0xE5, // mov rbp, rsp
             0xE8, 0x10, 0x00, 0x00, 0x00, // call $+20 (relative offset 0x10)
             0xE9, 0x00, 0x00, 0x00, 0x00, // jmp $+5 (relative offset 0)
@@ -100,7 +100,12 @@ mod tests {
         let transformed = e8e9_transform(&code);
         // After transform: E8 + (0 + 0 + 5) = E8 + 5 = [E8, 0x05, 0x00, 0x00, 0x00]
         assert_eq!(transformed[0], E8);
-        let abs = u32::from_le_bytes([transformed[1], transformed[2], transformed[3], transformed[4]]);
+        let abs = u32::from_le_bytes([
+            transformed[1],
+            transformed[2],
+            transformed[3],
+            transformed[4],
+        ]);
         assert_eq!(abs, 5);
     }
 

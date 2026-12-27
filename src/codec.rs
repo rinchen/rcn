@@ -576,7 +576,10 @@ where
                 .par_iter()
                 .map_init(crate::wire::WireScratch::new, |scratch, &i| {
                     let (mi, start, end, kind) = segments[i];
-                    (i, encode_block_wire_scratch(&bufs[mi][start..end], kind, scratch))
+                    (
+                        i,
+                        encode_block_wire_scratch(&bufs[mi][start..end], kind, scratch),
+                    )
                 })
                 .collect();
             for (i, r) in parallel_out {
@@ -741,10 +744,7 @@ fn encode_block_fastish(
 }
 
 /// Level `-1`: hash-chain LZ. Copy when the wire payload does not shrink.
-fn encode_block_wire(
-    block_data: &[u8],
-    kind: crate::classify::BlockKind,
-) -> (Vec<u8>, u8, usize) {
+fn encode_block_wire(block_data: &[u8], kind: crate::classify::BlockKind) -> (Vec<u8>, u8, usize) {
     let mut scratch = crate::wire::WireScratch::new();
     encode_block_wire_scratch(block_data, kind, &mut scratch)
 }

@@ -312,7 +312,8 @@ impl BitModel for PpmdSsm {
             self.orders[order].update(ctx, bit);
             // Update SEE: escaped orders get escape=true, lower orders get false.
             let escaped = (escaped_orders >> order) & 1 != 0;
-            self.see.update(order, Self::see_hash(ctx, bit_pos), escaped);
+            self.see
+                .update(order, Self::see_hash(ctx, bit_pos), escaped);
         }
 
         // Update sparse context tables.

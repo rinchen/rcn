@@ -35,10 +35,10 @@ pub struct ByteAssembler {
     pending: u8,
     nbits: u8,
     /// Ring buffer of most recent completed bytes, most-recent last.
-    bytes: [u8; 64],  // max cap is 32 (CONTEXT_BYTES in ssm), so 64 is plenty
+    bytes: [u8; 64], // max cap is 32 (CONTEXT_BYTES in ssm), so 64 is plenty
     cap: usize,
     len: usize,
-    start: usize,  // index of oldest byte
+    start: usize, // index of oldest byte
 }
 
 impl ByteAssembler {
@@ -182,7 +182,10 @@ impl ByteAssembler {
                     | b'?'
                     | b'"'
                     | b'\''
-            ) => usize::from(b),
+            ) =>
+            {
+                usize::from(b)
+            }
             _ => 0,
         }
     }

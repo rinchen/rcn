@@ -7,10 +7,10 @@
 //! `target/criterion/*/new/estimates.json`.
 
 use criterion::{criterion_group, criterion_main, Criterion, Throughput};
-use std::hint::black_box;
 use rcn::entropy::byterans::{RansByteDecoder, RansByteEncoder, RansDecTable, RansEncTable};
 use rcn::entropy::side_fse;
 use rcn::wire::{self, WireScratch};
+use std::hint::black_box;
 
 /// Deterministic, text-like data: repeated phrases with a little noise so the
 /// matcher sees both long matches and fresh literals.
