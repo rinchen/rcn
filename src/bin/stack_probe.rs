@@ -55,6 +55,7 @@ fn order_stack(orders: &[usize], with_lzp: bool) -> Stack {
 }
 
 fn main() {
+    // nosemgrep: rust.lang.security.args.args -- CLI argument is diagnostic input only
     let path = std::env::args().nth(1).expect("usage: stack_probe FILE");
     let data = std::fs::read(&path).expect("read");
     println!("file={path} bytes={}", data.len());

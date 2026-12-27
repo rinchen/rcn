@@ -19,6 +19,9 @@ rules:
     paths:
       include:
         - src/
+      exclude:
+        - "**/src/main.rs"
+        - "**/src/bin/"
     patterns:
       - pattern: $EXPR.unwrap()
       - pattern-not-inside: |

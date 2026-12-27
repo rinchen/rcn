@@ -1,6 +1,13 @@
 repos:
   - repo: local
     hooks:
+      - id: cargo-fmt
+        name: Check Rust formatting with rustfmt
+        entry: cargo fmt --all -- --check
+        language: system
+        pass_filenames: false
+        always_run: true
+        files: \.rs$
       - id: cargo-build
         name: Build the crate (mirrors CI rust.yml build step)
         entry: cargo build --locked
@@ -13,9 +20,22 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: cargo-clippy
+        name: Lint Rust sources with clippy
+        entry: cargo clippy --workspace --all-targets --locked --features no_avx2 -- -D warnings
+        language: system
+        pass_filenames: false
+        always_run: true
+        files: \.rs$
       - id: cargo-test
         name: Run cargo tests (mirrors CI rust.yml test step)
         entry: cargo test --locked --features no_avx2
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: spdx-headers
+        name: Check SPDX and copyright headers
+        entry: ./scripts/check_spdx.sh
         language: system
         pass_filenames: false
         always_run: true

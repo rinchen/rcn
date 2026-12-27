@@ -428,12 +428,14 @@ impl ByteCountModel {
             // (single symbol dominates the context). Guard: disable AVX2 for power-of-two totals.
             let use_avx2 = is_x86_feature_detected!("avx2") && !t.is_power_of_two();
             if use_avx2 {
+                // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- safe wrapper around guarded SIMD
                 return unsafe { walk_dist_avx2(self.counts.as_ptr(), base, inv, target, cdf) };
             }
         }
 
         #[cfg(target_arch = "aarch64")]
         {
+            // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- safe wrapper around SIMD
             return unsafe { walk_dist_neon(self.counts.as_ptr(), base, inv, target, cdf) };
         }
 
@@ -469,6 +471,7 @@ impl ByteCountModel {
         }
         let base = ctx * 256;
         let inv = u32::from(reciprocal_table()[t as usize]);
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- parity test helper around guarded SIMD
         Some(unsafe { walk_dist_avx2(self.counts.as_ptr(), base, inv, target, cdf) })
     }
 
@@ -478,6 +481,7 @@ impl ByteCountModel {
         let base = ctx * 256;
         let t = u64::from(self.totals[ctx].max(1));
         let inv = reciprocal_table()[t as usize];
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- parity test helper around SIMD
         unsafe { walk_dist_neon(self.counts.as_ptr(), base, inv, target, cdf) }
     }
 

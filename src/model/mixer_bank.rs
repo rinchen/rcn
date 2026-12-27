@@ -134,6 +134,7 @@ fn prefetch_bank_weights(weights: &[i32], base: usize) {
     {
         // Soft hint: next bank's weight run will be touched on the next bit.
         // SAFETY: pointer is within `weights` (checked above).
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- audited prefetch hint
         unsafe {
             core::arch::x86_64::_mm_prefetch(
                 weights.as_ptr().add(base) as *const i8,
