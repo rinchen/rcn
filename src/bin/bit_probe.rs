@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Research probe: isolate the bit-CM framework components.
 //!
 //! The full bit stacks all score ~0.675 on a 64 KiB text slice, while the
@@ -109,6 +111,7 @@ fn run(label: &str, data: &[u8], order: usize, use_mixer: bool, use_sse: bool) {
 }
 
 fn main() {
+    // nosemgrep: rust.lang.security.args.args -- CLI argument is diagnostic input only
     let path = std::env::args().nth(1).expect("usage: bit_probe FILE");
     let data = std::fs::read(&path).expect("read");
     println!("file={path} bytes={}", data.len());

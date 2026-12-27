@@ -4,11 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       version-type:
-        description: 'Version bump type (patch, minor, major)'
+        description: "Version bump type (patch, minor, major)"
         required: true
-        default: 'patch'
+        default: "patch"
         type: choice
-        options: ['patch', 'minor', 'major']
+        options: ["patch", "minor", "major"]
+
+permissions:
+  contents: read
 
 jobs:
   release:
@@ -21,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0  # Need full history for tagging
+          fetch-depth: 0 # Need full history for tagging
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -64,12 +67,24 @@ jobs:
           echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$NEW_VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Promote changelog entry
+        env:
+          NEW_VERSION: ${{ steps.bump_version.outputs.new_version }}
+          CURRENT_VERSION: ${{ steps.get_version.outputs.current_version }}
+        run: |
+          python3 scripts/release_changelog.py promote \
+            --version "$NEW_VERSION" \
+            --previous-tag "v$CURRENT_VERSION" \
+            --date "$(date -u +%F)"
+          python3 scripts/release_changelog.py extract \
+            --version "$NEW_VERSION" > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md"
+
       - name: Update Cargo.toml and Cargo.lock
         env:
           NEW_VERSION: ${{ steps.bump_version.outputs.new_version }}
         run: |
           sed -i -E "s/^(version = \").*(\")/\1$NEW_VERSION\2/" Cargo.toml
-          # Keep lockfile package version in sync so publish --locked stays clean
           cargo update -p rcn
 
       - name: Commit version bump
@@ -78,7 +93,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Cargo.toml Cargo.lock
+          git add Cargo.toml Cargo.lock CHANGELOG.md
           git commit -m "chore: bump version to $NEW_VERSION"
 
       - name: Push commit and tag
@@ -93,15 +108,98 @@ jobs:
 
       - name: Create GitHub Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.bump_version.outputs.tag }}
         run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 ${TAG}^)
-          NOTES=$(git log --format="- %s" ${PREV_TAG}..${TAG} | head -30)
-          if [ -z "$NOTES" ]; then
-            NOTES="Release ${TAG}"
-          fi
-          gh release create "${TAG}" --title "rcn v${TAG#v}" --notes "$NOTES"
+          gh release create "$TAG" \
+            --title "rcn ${TAG}" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
+  build-assets:
+    needs: release
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            sbom: true
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            sbom: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --locked --target "${{ matrix.target }}" --bin rcn
+
+      - name: Package archive
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p dist
+          ARCHIVE="rcn-${TAG}-${TARGET}.tar.gz"
+          tar -czf "dist/${ARCHIVE}" \
+            -C "target/${TARGET}/release" rcn \
+            -C "$GITHUB_WORKSPACE" README.md LICENSE man/rcn.1
+
+      - name: Generate SBOM
+        if: matrix.sbom
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          cargo install cargo-cyclonedx --version 0.5.10
+          cargo cyclonedx --format json --spec-version 1.5
+          mv bom.json "dist/rcn-${TAG}.cdx.json"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  attach-assets:
+    needs: [release, build-assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum rcn-* > SHA256SUMS
+
+      - name: Attest release assets
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "dist/*"
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release upload "$TAG" dist/* --clobber
 
   publish:
     needs: release

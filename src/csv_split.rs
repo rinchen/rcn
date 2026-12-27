@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! CSV-aware column-stream splitting for specialized modeling.
 //!
 //! Spreadsheet-like CSV/TSV compresses poorly as a single byte stream because
@@ -77,7 +79,7 @@ pub fn looks_like_csv(data: &[u8]) -> bool {
     // Parse first N lines and check column-count consistency.
     let lines: Vec<&[u8]> = sample
         .split(|&b| b == b'\n')
-        .map(|l| l.strip_suffix(&[b'\r']).unwrap_or(l))
+        .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
         .filter(|l| !l.is_empty())
         .take(16)
         .collect();
@@ -287,7 +289,7 @@ fn join_inner(
 
     let limit = expected_len.unwrap_or(max_out);
     let mut out = Vec::new();
-    let mut push = |out: &mut Vec<u8>, b: u8| -> Result<(), crate::error::RcnError> {
+    let push = |out: &mut Vec<u8>, b: u8| -> Result<(), crate::error::RcnError> {
         if out.len() >= limit {
             return Err(crate::error::RcnError::CsvSplitError(
                 "merged CSV exceeds declared/limited output length".into(),

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 """Silesia baselines: xz -9e and zstd -19 per file, summed. Optional brotli."""
 
 from __future__ import annotations

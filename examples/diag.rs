@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Diagnostic example: round-trips small/repetitive/zero/random inputs through the codec
 //! and prints ratio + classification. Deliberate numeric casts (usize->f64 ratio, u32->u8
 //! byte extraction) are exact here.

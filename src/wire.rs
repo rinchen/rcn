@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Level `-1` / `-1` wire engine: hash-chain LZ77 + optional order-0 rANS.
 //!
 //! Token stream is LZ4-style (`token`, extra lengths, literals, `u16` offset).
@@ -169,6 +171,7 @@ fn match_len(data: &[u8], a: usize, b: usize, max: usize) -> usize {
     #[cfg(target_arch = "x86_64")]
     {
         if std::arch::is_x86_feature_detected!("avx2") {
+            // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- safe wrapper checks CPU support and bounds
             unsafe { match_len_avx2(data, a, b, max) }
         } else {
             match_len_scalar(data, a, b, max)
@@ -176,6 +179,7 @@ fn match_len(data: &[u8], a: usize, b: usize, max: usize) -> usize {
     }
     #[cfg(target_arch = "aarch64")]
     {
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- safe wrapper around SIMD
         unsafe { match_len_neon(data, a, b, max) }
     }
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
@@ -437,6 +441,7 @@ fn copy_match(out: &mut Vec<u8>, off: usize, len: usize) {
     // SAFETY: `reserve` guarantees `start + len` bytes of capacity. `src`
     // points into initialized output; every destination byte is written before
     // `set_len` exposes it, and `u8` has no invalid bit patterns.
+    // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- audited copy into reserved buffer
     unsafe {
         let base = out.as_mut_ptr();
         let dst = base.add(start);

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! LZP pre-stage with hash chains and cross-block persistence.
 //!
 //! Long-range repetition needs a real LDM-style window. zstd-1 uses up to 8MB;
@@ -164,16 +166,12 @@ impl Lzp {
         let mut best = 0usize;
         let mut cur = self.heads[idx];
         let mut walked = 0usize;
-        let limit;
-        if self.current_pos > self.window {
-            limit = self.current_pos - self.window;
-        } else {
-            limit = 0;
-        }
+
+        let limit = self.current_pos.saturating_sub(self.window);
         while cur != 0 && walked < MAX_CHAIN {
             let p = cur as usize;
             let ni = p % NEXT_SIZE;
-            if p >= pos || p < limit as usize {
+            if p >= pos || p < limit {
                 cur = self.next[ni];
                 walked += 1;
                 continue;
@@ -255,6 +253,7 @@ impl Lzp {
 
     /// Find the most recent matching byte in the hash chain.
     /// Cached per-byte to avoid redundant chain walks on every bit.
+    #[allow(dead_code)] // retained for model experiments
     fn matched_byte(&mut self) -> Option<u8> {
         // If we already computed this for the current byte, reuse it.
         if self.cached_bit_pos == self.bit_pos {
@@ -293,7 +292,7 @@ impl Lzp {
             walked += 1;
         }
 
-        let result = if best >= MIN_MATCH && best < HISTORY_CAP {
+        let result = if (MIN_MATCH..HISTORY_CAP).contains(&best) {
             // Walk the ring buffer to find the matched byte.
             // best = distance, so matched byte is ring_get(best)
             Some(self.ring_get(best))

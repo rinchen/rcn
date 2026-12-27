@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Word/string model for text compression.
 //!
 //! Adds a **word dictionary model** that tokenizes text into word symbols and
@@ -80,6 +82,7 @@ const DICT_SYMBOL_BASE: u8 = 0x80; // substituted symbols start at 0x80
 
 /// An entry in the Re-Pair dictionary: maps a (byte pair) → symbol id.
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)] // fields retained for Re-Pair experiments
 struct DictEntry {
     /// The byte pair this entry replaces (e.g. [b'a', b'b']).
     pair: [u8; 2],
@@ -104,6 +107,7 @@ struct BytePairDict {
     next_id: u8,
 }
 
+#[allow(dead_code)] // several methods are retained for Re-Pair experiments
 impl BytePairDict {
     fn new() -> Self {
         Self {
@@ -139,6 +143,7 @@ impl BytePairDict {
 
     /// Look up a byte pair in the dictionary. Returns the symbol ID if present.
     #[inline]
+    #[allow(dead_code)] // retained for Re-Pair experiments
     fn lookup(&self, pair: [u8; 2]) -> Option<u8> {
         self.pair_to_id.get(&pair).copied()
     }
@@ -151,6 +156,7 @@ impl BytePairDict {
 
     /// Get the pair for a symbol ID (for inverse substitution).
     #[inline]
+    #[allow(dead_code)] // retained for Re-Pair experiments
     fn reverse_lookup(&self, id: u8) -> Option<[u8; 2]> {
         self.id_to_pair.iter().find(|e| e.id == id).map(|e| e.pair)
     }
@@ -219,7 +225,7 @@ impl WordModel {
     /// Compute the context key for the current bit position.
     #[inline]
     fn key(&self) -> u64 {
-        let prev_hash = self.words.last().map_or(0u32, |w| word_hash(w));
+        let prev_hash = self.words.last().map_or(0u32, word_hash);
         let bit_pos = u32::from(self.asm.nbits());
         let last = u32::from(self.asm.last_byte());
         let prev = u32::from(self.asm.prev_byte());
@@ -234,6 +240,7 @@ impl WordModel {
     ///
     /// Returns `Some(substituted_byte)` if the previous byte + current byte form
     /// a known pair, `None` otherwise.
+    #[allow(dead_code)] // retained for Re-Pair experiments
     fn try_substitute(&mut self, byte: u8) -> Option<u8> {
         if !self.use_repar || self.prev_byte.is_none() {
             return None;
@@ -307,151 +314,6 @@ impl BitModel for WordModel {
 impl Default for WordModel {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn detects_words() {
-        let mut m = WordModel::new();
-        // Feed "the " — word break after 'e'
-        for b in b"the " {
-            for bit_idx in (0..8).rev() {
-                let bit = (b >> bit_idx) & 1 == 1;
-                m.update(bit);
-            }
-        }
-        // Word buffer should have "the"
-        let last = m.words.last().unwrap_or(b"");
-        assert_eq!(last, b"the");
-    }
-
-    #[test]
-    fn starts_neutral() {
-        let m = WordModel::new();
-        assert!(
-            (i32::from(m.predict()) - 2048).abs() <= 2,
-            "new WordModel should start near neutral, got {}",
-            m.predict()
-        );
-    }
-
-    #[test]
-    fn adapts_after_repeated_word() {
-        let mut m = WordModel::new();
-        let text = b"hello hello hello hello hello hello hello hello hello hello ";
-        for b in text {
-            for bit_idx in (0..8).rev() {
-                let bit = ((*b) >> bit_idx) & 1 == 1;
-                m.update(bit);
-            }
-        }
-        // After many repetitions of "hello ", the model should have learned
-        // something about the pattern.
-        assert!(m.words.words.len() > 0, "should have words in buffer");
-    }
-
-    #[test]
-    fn reset_clears_state() {
-        let mut m = WordModel::new();
-        for b in b"test test test " {
-            for bit_idx in (0..8).rev() {
-                m.update(((b) >> bit_idx) & 1 == 1);
-            }
-        }
-        m.reset();
-        assert!(
-            m.words.words.is_empty(),
-            "word buffer should be empty after reset"
-        );
-    }
-
-    #[test]
-    fn repar_dictionary_builds_from_frequent_pairs() {
-        let mut m = WordModel::new();
-        // "hello world hello world..." x4 — "wo" appears 3 times, "ll" 3 times.
-        // Need threshold 3 to trigger. Let me use enough repeats.
-        let text = b"hello world hello world hello world hello world hello world hello world";
-        for &b in text {
-            for bit_idx in (0..8).rev() {
-                let bit = (b >> bit_idx) & 1 == 1;
-                m.update(bit);
-            }
-        }
-        // After enough repeats, the dictionary should have at least one entry.
-        assert!(
-            m.dict.id_to_pair.len() > 0,
-            "dictionary should have at least one entry after frequent pairs"
-        );
-    }
-
-    #[test]
-    fn xwrt_dictionary_serialization_caps_at_max() {
-        // A corpus with many distinct words must serialize only MAX_XWRT_WORDS
-        // (ESC + u16 extends past the old 128 single-byte slots).
-        let mut text = Vec::new();
-        for i in 0..1500 {
-            text.extend_from_slice(format!("word{i} ").as_bytes());
-        }
-        let dict = XwrtDictionary::build_from_data(&text);
-        let bytes = dict.to_bytes();
-        let n = u16::from_le_bytes([bytes[0], bytes[1]]);
-        assert_eq!(
-            n as usize, MAX_XWRT_WORDS,
-            "dict must serialize exactly MAX_XWRT_WORDS"
-        );
-        let back = XwrtDictionary::from_bytes(&bytes).expect("parses");
-        assert_eq!(back.id_to_word.len(), MAX_XWRT_WORDS);
-    }
-
-    #[test]
-    fn xwrt_global_dict_transform_round_trip() {
-        let text = b"the quick brown fox jumps over the lazy dog\n\
-the quick brown fox jumps over the lazy dog\n\
-the quick brown fox jumps over the lazy dog\n"
-            .to_vec();
-        let dict = XwrtDictionary::build_from_data(&text);
-        let xwrt = dict.transform(&text);
-        assert!(xwrt.len() < text.len(), "frequent words should shrink");
-        let back = inverse_with_dict(&xwrt, text.len(), &dict);
-        assert_eq!(back, text);
-    }
-
-    #[test]
-    fn xwrt_esc_tokens_round_trip_large_vocab() {
-        // Force ids ≥ 127 so ESC + u16 encoding is exercised.
-        let mut text = Vec::new();
-        for i in 0..200 {
-            let w = format!("w{i:03}");
-            for _ in 0..3 {
-                text.extend_from_slice(w.as_bytes());
-                text.push(b' ');
-            }
-        }
-        let dict = XwrtDictionary::build_from_data(&text);
-        assert!(dict.id_to_word.len() >= 128);
-        let xwrt = dict.transform(&text);
-        assert!(
-            xwrt.iter().any(|&b| b == XWRT_ESC),
-            "expected ESC tokens for ids ≥ 127"
-        );
-        let back = inverse_with_dict(&xwrt, text.len(), &dict);
-        assert_eq!(back, text);
-    }
-
-    #[test]
-    fn xwrt_skips_breakless_runs() {
-        // No word breaks in the stream: the whole run is one >maxlen "word",
-        // which the scanner drops. Transform must be an identity passthrough.
-        let text = b"rcnrcnrcn".repeat(5000);
-        let dict = XwrtDictionary::build_from_data(&text);
-        let bytes = dict.to_bytes();
-        assert_eq!(&bytes[..2], &[0, 0], "no real words -> empty dict");
-        let xwrt = dict.transform(&text);
-        assert_eq!(xwrt, text, "empty dict is identity");
     }
 }
 
@@ -623,6 +485,7 @@ pub(crate) struct WordScanner {
     /// Minimum word length to consider
     min_word_len: usize,
     /// Maximum number of words to keep in dictionary
+    #[allow(dead_code)] // retained as part of the scanner configuration
     max_words: usize,
     /// Maximum word length kept (words longer than this are literal noise)
     max_word_len: usize,
@@ -728,8 +591,8 @@ impl XwrtDictionary {
                 scanner.add_word(&data[start..i]);
             }
         }
-        let dict = scanner.build_dictionary();
-        dict
+
+        scanner.build_dictionary()
     }
 
     /// Apply XWRT transform to data using this dictionary.
@@ -964,4 +827,149 @@ pub(crate) fn inverse_with_dict_bounded(
         )));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_words() {
+        let mut m = WordModel::new();
+        // Feed "the " — word break after 'e'
+        for b in b"the " {
+            for bit_idx in (0..8).rev() {
+                let bit = (b >> bit_idx) & 1 == 1;
+                m.update(bit);
+            }
+        }
+        // Word buffer should have "the"
+        let last = m.words.last().unwrap_or(b"");
+        assert_eq!(last, b"the");
+    }
+
+    #[test]
+    fn starts_neutral() {
+        let m = WordModel::new();
+        assert!(
+            (i32::from(m.predict()) - 2048).abs() <= 2,
+            "new WordModel should start near neutral, got {}",
+            m.predict()
+        );
+    }
+
+    #[test]
+    fn adapts_after_repeated_word() {
+        let mut m = WordModel::new();
+        let text = b"hello hello hello hello hello hello hello hello hello hello ";
+        for b in text {
+            for bit_idx in (0..8).rev() {
+                let bit = ((*b) >> bit_idx) & 1 == 1;
+                m.update(bit);
+            }
+        }
+        // After many repetitions of "hello ", the model should have learned
+        // something about the pattern.
+        assert!(!m.words.words.is_empty(), "should have words in buffer");
+    }
+
+    #[test]
+    fn reset_clears_state() {
+        let mut m = WordModel::new();
+        for b in b"test test test " {
+            for bit_idx in (0..8).rev() {
+                m.update(((b) >> bit_idx) & 1 == 1);
+            }
+        }
+        m.reset();
+        assert!(
+            m.words.words.is_empty(),
+            "word buffer should be empty after reset"
+        );
+    }
+
+    #[test]
+    fn repar_dictionary_builds_from_frequent_pairs() {
+        let mut m = WordModel::new();
+        // "hello world hello world..." x4 — "wo" appears 3 times, "ll" 3 times.
+        // Need threshold 3 to trigger. Let me use enough repeats.
+        let text = b"hello world hello world hello world hello world hello world hello world";
+        for &b in text {
+            for bit_idx in (0..8).rev() {
+                let bit = (b >> bit_idx) & 1 == 1;
+                m.update(bit);
+            }
+        }
+        // After enough repeats, the dictionary should have at least one entry.
+        assert!(
+            !m.dict.id_to_pair.is_empty(),
+            "dictionary should have at least one entry after frequent pairs"
+        );
+    }
+
+    #[test]
+    fn xwrt_dictionary_serialization_caps_at_max() {
+        // A corpus with many distinct words must serialize only MAX_XWRT_WORDS
+        // (ESC + u16 extends past the old 128 single-byte slots).
+        let mut text = Vec::new();
+        for i in 0..1500 {
+            text.extend_from_slice(format!("word{i} ").as_bytes());
+        }
+        let dict = XwrtDictionary::build_from_data(&text);
+        let bytes = dict.to_bytes();
+        let n = u16::from_le_bytes([bytes[0], bytes[1]]);
+        assert_eq!(
+            n as usize, MAX_XWRT_WORDS,
+            "dict must serialize exactly MAX_XWRT_WORDS"
+        );
+        let back = XwrtDictionary::from_bytes(&bytes).expect("parses");
+        assert_eq!(back.id_to_word.len(), MAX_XWRT_WORDS);
+    }
+
+    #[test]
+    fn xwrt_global_dict_transform_round_trip() {
+        let text = b"the quick brown fox jumps over the lazy dog\n\
+the quick brown fox jumps over the lazy dog\n\
+the quick brown fox jumps over the lazy dog\n"
+            .to_vec();
+        let dict = XwrtDictionary::build_from_data(&text);
+        let xwrt = dict.transform(&text);
+        assert!(xwrt.len() < text.len(), "frequent words should shrink");
+        let back = inverse_with_dict(&xwrt, text.len(), &dict);
+        assert_eq!(back, text);
+    }
+
+    #[test]
+    fn xwrt_esc_tokens_round_trip_large_vocab() {
+        // Force ids ≥ 127 so ESC + u16 encoding is exercised.
+        let mut text = Vec::new();
+        for i in 0..200 {
+            let w = format!("w{i:03}");
+            for _ in 0..3 {
+                text.extend_from_slice(w.as_bytes());
+                text.push(b' ');
+            }
+        }
+        let dict = XwrtDictionary::build_from_data(&text);
+        assert!(dict.id_to_word.len() >= 128);
+        let xwrt = dict.transform(&text);
+        assert!(
+            xwrt.contains(&XWRT_ESC),
+            "expected ESC tokens for ids ≥ 127"
+        );
+        let back = inverse_with_dict(&xwrt, text.len(), &dict);
+        assert_eq!(back, text);
+    }
+
+    #[test]
+    fn xwrt_skips_breakless_runs() {
+        // No word breaks in the stream: the whole run is one >maxlen "word",
+        // which the scanner drops. Transform must be an identity passthrough.
+        let text = b"rcnrcnrcn".repeat(5000);
+        let dict = XwrtDictionary::build_from_data(&text);
+        let bytes = dict.to_bytes();
+        assert_eq!(&bytes[..2], &[0, 0], "no real words -> empty dict");
+        let xwrt = dict.transform(&text);
+        assert_eq!(xwrt, text, "empty dict is identity");
+    }
 }

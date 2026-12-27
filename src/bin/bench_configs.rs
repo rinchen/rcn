@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! `rcn bench:configs` — compare multiple model-stack configs on one corpus.
 //!
 //! Usage:

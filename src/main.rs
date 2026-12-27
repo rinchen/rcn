@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! `rcn` command-line interface.
 //!
 //! Subcommands: `compress`, `decompress`, `bench` (vs a corpus directory), and
@@ -76,9 +78,8 @@ fn parse_level(s: &str) -> Result<Level, String> {
     let n: i32 = s
         .parse()
         .map_err(|_| format!("invalid level '{s}' (use 1, 3, 9, 19 or -1, -3, -9, -19)"))?;
-    Level::from_i32(n).ok_or_else(|| {
-        format!("unsupported level {n} (use 1, 3, 9, 19 or -1, -3, -9, -19)")
-    })
+    Level::from_i32(n)
+        .ok_or_else(|| format!("unsupported level {n} (use 1, 3, 9, 19 or -1, -3, -9, -19)"))
 }
 
 fn resolve_engine(level: Option<Level>, mode: Option<ModeArg>) -> Result<CodecMode, String> {
@@ -221,8 +222,8 @@ fn run() -> Result<(), String> {
 }
 
 fn cmd_compress(
-    input: &PathBuf,
-    output: &PathBuf,
+    input: &Path,
+    output: &Path,
     backend: &str,
     level: Option<Level>,
     mode: Option<ModeArg>,
@@ -239,8 +240,8 @@ fn cmd_compress(
         .iter()
         .map(|(n, b)| (n.as_str(), b.as_slice()))
         .collect();
-    let (compressed, diags) = codec::compress_archive_diag(&refs, mode)
-        .map_err(|e| format!("compress failed: {e}"))?;
+    let (compressed, diags) =
+        codec::compress_archive_diag(&refs, mode).map_err(|e| format!("compress failed: {e}"))?;
     if verbose {
         for (i, d) in diags.iter().enumerate() {
             eprintln!(
@@ -336,8 +337,8 @@ fn collect_dir(
         if same_path(&path, output) {
             continue;
         }
-        let meta = fs::symlink_metadata(&path)
-            .map_err(|e| format!("stat {}: {e}", path.display()))?;
+        let meta =
+            fs::symlink_metadata(&path).map_err(|e| format!("stat {}: {e}", path.display()))?;
         if meta.file_type().is_symlink() {
             eprintln!("rcn: skipping symlink {}", path.display());
             continue;
@@ -396,8 +397,7 @@ fn write_restored_file(dest: &Path, data: &[u8], force: bool) -> Result<(), Stri
     }
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+            fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
         }
     }
     fs::write(dest, data).map_err(|e| format!("write {}: {e}", dest.display()))
@@ -405,8 +405,7 @@ fn write_restored_file(dest: &Path, data: &[u8], force: bool) -> Result<(), Stri
 
 fn cmd_decompress(input: &Path, output: Option<&Path>, force: bool) -> Result<(), String> {
     let data = fs::read(input).map_err(|e| format!("read {}: {e}", input.display()))?;
-    let members =
-        decompress_archive(&data).map_err(|e| format!("decompress failed: {e}"))?;
+    let members = decompress_archive(&data).map_err(|e| format!("decompress failed: {e}"))?;
     if members.is_empty() {
         return Err("archive has no members".into());
     }

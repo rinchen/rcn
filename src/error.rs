@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Error type for `rcn` compression/decompression.
 
 use thiserror::Error;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Online logistic mixer — the novel core of `rcn`.
 //!
 //! Each base model emits a 12-bit probability of bit==1. The mixer fuses them with a
@@ -102,8 +104,11 @@ pub struct LogisticMixer {
     adam_t: u32,
     adam_m: Vec<f32>,
     adam_v: Vec<f32>,
+    #[allow(dead_code)] // Adam state kept for API compatibility
     beta1: f32,
+    #[allow(dead_code)]
     beta2: f32,
+    #[allow(dead_code)]
     eps: f32,
 }
 
@@ -187,7 +192,11 @@ impl LogisticMixer {
     pub fn set_weights(&mut self, weights: Vec<f32>) {
         self.weights = weights
             .into_iter()
-            .map(|w| (w * (1 << WEIGHT_Q) as f32).round().clamp(i32::MIN as f32, i32::MAX as f32) as i32)
+            .map(|w| {
+                (w * (1 << WEIGHT_Q) as f32)
+                    .round()
+                    .clamp(i32::MIN as f32, i32::MAX as f32) as i32
+            })
             .collect();
     }
 
@@ -241,6 +250,7 @@ impl LogisticMixer {
     }
 
     #[inline]
+    #[allow(dead_code)] // retained for mixer experiments
     fn stretch_of(&self, p: u16) -> i16 {
         stretch_table()[(p as usize).clamp(1, 4095)]
     }
@@ -254,7 +264,8 @@ impl LogisticMixer {
         // = (acc_q + 7*2^26) * 4095 / (14 * 2^26)
         // 14 * 2^26 = 939524096
         // 7 * 2^26 = 469762048
-        let idx = ((acc_q + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN).clamp(0, 4095) as usize;
+        let idx =
+            ((acc_q + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN).clamp(0, 4095) as usize;
         squash_table()[idx]
     }
 
@@ -282,7 +293,7 @@ impl LogisticMixer {
         let b = usize::from(bit_pos.min(7));
         let mut acc: i64 = 0;
         let stretch_lut = stretch_table();
-        
+
         for (i, &p) in probs.iter().enumerate() {
             let stretch = stretch_lut[(p as usize).clamp(1, 4095)];
             let w = self.weights[i] + self.pos_weights[i][b];
@@ -323,7 +334,8 @@ impl LogisticMixer {
             let scale = self.lr_scales[i];
             let stretch_q10 = i32::from(stretch_lut[(p as usize).clamp(1, 4095)]);
             // lr·scale·err is f32; multiply by stretch_q10·64, then round to i32.
-            let delta = (self.lr * scale * err * stretch_q10 as f32 * (1 << GRAD_SCALE) as f32).round();
+            let delta =
+                (self.lr * scale * err * stretch_q10 as f32 * (1 << GRAD_SCALE) as f32).round();
             let d = delta.clamp(i32::MIN as f32, i32::MAX as f32) as i32;
             self.weights[i] += d;
             self.pos_weights[i][b] += d;
@@ -342,9 +354,13 @@ impl LogisticMixer {
     #[must_use]
     #[inline(always)]
     pub fn mix_acc_from_flat(
-        probs: &[u16], bit_pos: u8,
-        weights: &[i32], pos_weights: &[[i32; 8]],
-        lr_scales: &[f32], n_models: usize, base: usize,
+        probs: &[u16],
+        bit_pos: u8,
+        weights: &[i32],
+        pos_weights: &[[i32; 8]],
+        _lr_scales: &[f32],
+        _n_models: usize,
+        base: usize,
     ) -> (i64, u16, [i16; 16]) {
         let b = usize::from(bit_pos.min(7));
         let mut acc: i64 = 0;
@@ -356,7 +372,8 @@ impl LogisticMixer {
             let w = weights[base + i] + pos_weights[base + i][b];
             acc += i64::from(w) * i64::from(stretch);
         }
-        let q = squash_table()[(((acc + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN).clamp(0, 4095)) as usize];
+        let q = squash_table()[(((acc + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN)
+            .clamp(0, 4095)) as usize];
         (acc, q, stretches)
     }
 
@@ -364,9 +381,14 @@ impl LogisticMixer {
     #[must_use]
     #[inline(always)]
     pub fn update_from_flat(
-        weights: &mut [i32], pos_weights: &mut [[i32; 8]],
-        lr_scales: &[f32], n_models: usize, base: usize,
-        probs: &[u16], bit: bool, bit_pos: u8,
+        weights: &mut [i32],
+        pos_weights: &mut [[i32; 8]],
+        lr_scales: &[f32],
+        _n_models: usize,
+        base: usize,
+        probs: &[u16],
+        bit: bool,
+        bit_pos: u8,
     ) -> u16 {
         let b = usize::from(bit_pos.min(7));
         let target = if bit { 1.0f32 } else { 0.0 };
@@ -379,13 +401,15 @@ impl LogisticMixer {
             let w = weights[base + i] + pos_weights[base + i][b];
             acc += i64::from(w) * i64::from(stretch);
         }
-        let q = squash_table()[(((acc + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN).clamp(0, 4095)) as usize];
+        let q = squash_table()[(((acc + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN)
+            .clamp(0, 4095)) as usize];
         let pred = f32::from(q) / 4095.0;
         let err = target - pred;
         for (i, &_p) in probs.iter().enumerate() {
             let scale = lr_scales[base + i];
             let stretch_q10 = i32::from(stretches[i]);
-            let delta = (0.02 * scale * err * stretch_q10 as f32 * (1 << GRAD_SCALE) as f32).round();
+            let delta =
+                (0.02 * scale * err * stretch_q10 as f32 * (1 << GRAD_SCALE) as f32).round();
             let d = delta.clamp(i32::MIN as f32, i32::MAX as f32) as i32;
             weights[base + i] += d;
             pos_weights[base + i][b] += d;
@@ -397,20 +421,28 @@ impl LogisticMixer {
     #[must_use]
     #[inline(always)]
     pub fn update_from_acc_from_flat(
-        probs: &[u16], bit: bool, bit_pos: u8, acc: i64,
-        weights: &mut [i32], pos_weights: &mut [[i32; 8]],
-        lr_scales: &[f32], n_models: usize, base: usize,
+        probs: &[u16],
+        bit: bool,
+        bit_pos: u8,
+        acc: i64,
+        weights: &mut [i32],
+        pos_weights: &mut [[i32; 8]],
+        lr_scales: &[f32],
+        _n_models: usize,
+        base: usize,
         stretches: &[i16; 16],
     ) -> u16 {
         let b = usize::from(bit_pos.min(7));
         let target = if bit { 1.0f32 } else { 0.0 };
-        let q = squash_table()[(((acc + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN).clamp(0, 4095)) as usize];
+        let q = squash_table()[(((acc + SQUASH_OFFSET) * SQUASH_SCALE_NUM / SQUASH_SCALE_DEN)
+            .clamp(0, 4095)) as usize];
         let pred = f32::from(q) / 4095.0;
         let err = target - pred;
         for (i, &_p) in probs.iter().enumerate() {
             let scale = lr_scales[base + i];
             let stretch_q10 = i32::from(stretches[i]);
-            let delta = (0.02 * scale * err * stretch_q10 as f32 * (1 << GRAD_SCALE) as f32).round();
+            let delta =
+                (0.02 * scale * err * stretch_q10 as f32 * (1 << GRAD_SCALE) as f32).round();
             let d = delta.clamp(i32::MIN as f32, i32::MAX as f32) as i32;
             weights[base + i] += d;
             pos_weights[base + i][b] += d;
@@ -525,6 +557,9 @@ mod tests {
             mixer.update_from_acc(&[2000, 3000], true, 0, acc);
         }
         let (_acc, q) = mixer.mix_acc(&[2000, 3000], 0);
-        assert!(q > 2048, "mixer should learn toward 1 after 100 ones, got {q}");
+        assert!(
+            q > 2048,
+            "mixer should learn toward 1 after 100 ones, got {q}"
+        );
     }
 }

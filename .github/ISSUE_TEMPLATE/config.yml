@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/rinchen/rcn/security/advisories/new
+    about: Report suspected vulnerabilities privately (see SECURITY.md).
+  - name: Contributing guide
+    url: https://github.com/rinchen/rcn/blob/main/CONTRIBUTING.md
+    about: Build/test commands, coding standards, and pull request process.

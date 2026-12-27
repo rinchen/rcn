@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Bit-level predictors (context models) that feed the logistic mixer.
 //!
 //! Each model emits P(bit==1) in `[1, 4095]` (12-bit) and is updated causally after
@@ -33,10 +35,10 @@ pub struct ByteAssembler {
     pending: u8,
     nbits: u8,
     /// Ring buffer of most recent completed bytes, most-recent last.
-    bytes: [u8; 64],  // max cap is 32 (CONTEXT_BYTES in ssm), so 64 is plenty
+    bytes: [u8; 64], // max cap is 32 (CONTEXT_BYTES in ssm), so 64 is plenty
     cap: usize,
     len: usize,
-    start: usize,  // index of oldest byte
+    start: usize, // index of oldest byte
 }
 
 impl ByteAssembler {
@@ -180,7 +182,10 @@ impl ByteAssembler {
                     | b'?'
                     | b'"'
                     | b'\''
-            ) => usize::from(b),
+            ) =>
+            {
+                usize::from(b)
+            }
             _ => 0,
         }
     }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! CLI surface: `rcn bench --json` emits env/bench/summary records, and
 //! negative levels parse.
 

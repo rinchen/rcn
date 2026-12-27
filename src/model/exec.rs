@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Executable 2D-context bit model.
 //!
 //! Executables (x86/ELF/Mach-O) have strong local structure: the current byte and the

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 #
 # bench_rcn_only.sh — rcn-only benchmark on a corpus directory.
 # Outputs one row per file per level + a W-L-T tally for each axis.

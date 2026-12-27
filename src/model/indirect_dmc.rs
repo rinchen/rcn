@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Indirect context model + DMC (Dynamic Markov Compression).
 //!
 //! **Indirect contexts**: instead of keying predictions directly on the last
@@ -78,8 +80,7 @@ impl BitModel for IndirectModel {
     fn predict(&self) -> u16 {
         let [c0, c1] = self.ctab.get(self.key());
         let tot = c0 + c1;
-        (u32::from(c1) * MAX_PROB as u32 / (tot.max(1))).clamp(MIN_PROB as u32, MAX_PROB as u32)
-            as u16
+        (c1 * MAX_PROB as u32 / (tot.max(1))).clamp(MIN_PROB as u32, MAX_PROB as u32) as u16
     }
 
     #[inline(always)]
@@ -89,7 +90,7 @@ impl BitModel for IndirectModel {
         self.ctab.update(k, bit);
         // Refresh the indirect table: store last byte under this order-N context.
         let h = self.ctx_hash();
-        if let Some(byte) = self.asm.last(1).get(0) {
+        if let Some(byte) = self.asm.last(1).first() {
             self.table[h] = *byte;
         }
     }
@@ -129,6 +130,7 @@ pub struct DmcModel {
     wrong_streak: usize,
     /// Clone threshold: when `wrong_streak` exceeds this, the next position
     /// gets a wider context (DMC-style split).
+    #[allow(dead_code)] // retained for DMC model experiments
     pub(crate) threshold: usize,
 }
 
@@ -158,8 +160,7 @@ impl BitModel for DmcModel {
     fn predict(&self) -> u16 {
         let [c0, c1] = self.ctab.get(self.key());
         let tot = c0 + c1;
-        (u32::from(c1) * MAX_PROB as u32 / (tot.max(1))).clamp(MIN_PROB as u32, MAX_PROB as u32)
-            as u16
+        (c1 * MAX_PROB as u32 / (tot.max(1))).clamp(MIN_PROB as u32, MAX_PROB as u32) as u16
     }
 
     #[inline(always)]

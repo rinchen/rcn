@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 """Deterministic P2P-workload corpus generator (spike S1).
 
 Produces, under --out:

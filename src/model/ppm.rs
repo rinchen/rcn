@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! PPM-style (Prediction by Partial Matching) bit model.
 //!
 //! Internally stacks order-0 through order-`max_order` context tables. For each bit,

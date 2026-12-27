@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! PPMd-style model with Secondary Escape Estimation (SEE) and sparse de Bruijn contexts.
 //!
 //! Extends the PPM approach from `ppm.rs` with several PAQ/PPMd techniques:
@@ -310,7 +312,8 @@ impl BitModel for PpmdSsm {
             self.orders[order].update(ctx, bit);
             // Update SEE: escaped orders get escape=true, lower orders get false.
             let escaped = (escaped_orders >> order) & 1 != 0;
-            self.see.update(order, Self::see_hash(ctx, bit_pos), escaped);
+            self.see
+                .update(order, Self::see_hash(ctx, bit_pos), escaped);
         }
 
         // Update sparse context tables.
@@ -335,9 +338,7 @@ impl BitModel for PpmdSsm {
         for a in &mut self.sparse_asm {
             a.reset();
         }
-        for s in &mut self.see.states {
-            *s = 0;
-        }
+        self.see.states.fill(0);
         self.last_used.set(0);
         self.last_escaped_orders.set(0);
     }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Order-0 FSE-family entropy coding for the DP-LZP match side-stream.
 //!
 //! Uses the existing byte rANS (`RansByteEncoder` / `RansByteDecoder`) as an
@@ -38,6 +40,7 @@ fn encode_symbols(data: &[u8]) -> ([u16; 256], Vec<u8>) {
 ///
 /// Kept for decode compatibility and tests; [`pack_side_stream`] now emits the
 /// compact layout.
+#[allow(dead_code)] // legacy encoder retained for compatibility tests
 pub(crate) fn compress_order0(data: &[u8]) -> Vec<u8> {
     let (freqs, stream) = encode_symbols(data);
     let mut bitmap = [0u8; 32];
@@ -351,7 +354,7 @@ fn normalize_freqs(counts: &[u32; 256]) -> [u16; 256] {
         }
     }
     // Reserve 1 slot per present symbol, distribute the rest by share.
-    let rest = (BYTE_SCALE as u32).saturating_sub(present);
+    let rest = BYTE_SCALE.saturating_sub(present);
     let mut assigned = 0u32;
     let mut max_i = 0usize;
     let mut max_c = 0u32;
@@ -368,7 +371,7 @@ fn normalize_freqs(counts: &[u32; 256]) -> [u16; 256] {
         assigned += share;
     }
     // Fix rounding so frequencies sum to BYTE_SCALE.
-    let target = BYTE_SCALE as u32;
+    let target = BYTE_SCALE;
     if assigned < target {
         freqs[max_i] = freqs[max_i].saturating_add((target - assigned) as u16);
     } else if assigned > target {
@@ -487,12 +490,7 @@ mod tests {
     #[test]
     fn compact_dense_list_round_trip() {
         // Only a handful of distinct symbols -> dense present-symbol list.
-        let data: Vec<u8> = [b'a', b'b', b'c']
-            .iter()
-            .copied()
-            .cycle()
-            .take(1024)
-            .collect();
+        let data: Vec<u8> = b"abc".iter().copied().cycle().take(1024).collect();
         let (flag, payload) = pack_side_stream(&data);
         assert_eq!(flag, FLAG_FSE_COMPACT);
         let (_, tag) = frame_tag(&payload);

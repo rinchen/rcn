@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Per-block data-type classifier.
 //!
 //! Before compressing a block, `rcn` estimates its character with a cheap order-0 Shannon

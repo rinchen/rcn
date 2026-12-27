@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Spike measurement harness for the rcn -> P2P adoption decision.
 //!
 //! Temporary by design: this seeds the future `rcn bench --json` surface

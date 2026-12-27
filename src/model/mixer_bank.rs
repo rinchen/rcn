@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Two-level context-mixing hierarchy: bank mixers → global mixer → master mixer.
 //!
 //! CMIX / PAQ8 use a multi-layer mixer stack:
@@ -132,6 +134,7 @@ fn prefetch_bank_weights(weights: &[i32], base: usize) {
     {
         // Soft hint: next bank's weight run will be touched on the next bit.
         // SAFETY: pointer is within `weights` (checked above).
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- audited prefetch hint
         unsafe {
             core::arch::x86_64::_mm_prefetch(
                 weights.as_ptr().add(base) as *const i8,
@@ -231,8 +234,13 @@ impl MixerBank {
         prefetch_bank_weights(&self.bank_weights, next_base);
 
         let (acc_bank, q_bank, bank_stretches) = LogisticMixer::mix_acc_from_flat(
-            probs, bit_pos, &self.bank_weights, &self.bank_pos_weights,
-            &self.bank_lr_scales, self.n_models, base,
+            probs,
+            bit_pos,
+            &self.bank_weights,
+            &self.bank_pos_weights,
+            &self.bank_lr_scales,
+            self.n_models,
+            base,
         );
         let (acc_global, q_global) = self.global_mixer.mix_acc(probs, bit_pos);
         let master_probs = [q_bank, q_global, lzp_conf];
@@ -260,11 +268,20 @@ impl MixerBank {
         let bank_id = self.current_bank_id(bit_pos);
         let base = bank_id * self.n_models;
         let _ = LogisticMixer::update_from_acc_from_flat(
-            probs, bit, bit_pos, acc.acc_bank, &mut self.bank_weights, &mut self.bank_pos_weights,
-            &self.bank_lr_scales, self.n_models, base, &acc.bank_stretches,
+            probs,
+            bit,
+            bit_pos,
+            acc.acc_bank,
+            &mut self.bank_weights,
+            &mut self.bank_pos_weights,
+            &self.bank_lr_scales,
+            self.n_models,
+            base,
+            &acc.bank_stretches,
         );
         let _ = acc.n_stretches; // documented for API clarity; stretches array is fixed-16
-        self.global_mixer.update_from_acc(probs, bit, bit_pos, acc.acc_global);
+        self.global_mixer
+            .update_from_acc(probs, bit, bit_pos, acc.acc_global);
         self.master_mixer
             .update_from_acc(&acc.master_probs, bit, 0, acc.acc_master);
     }
@@ -298,12 +315,18 @@ impl MixerBank {
         let bank_id = self.current_bank_id(bit_pos);
         let base = bank_id * self.n_models;
         let q_bank = LogisticMixer::update_from_flat(
-            &mut self.bank_weights, &mut self.bank_pos_weights,
-            &self.bank_lr_scales, self.n_models, base,
-            probs, bit, bit_pos,
+            &mut self.bank_weights,
+            &mut self.bank_pos_weights,
+            &self.bank_lr_scales,
+            self.n_models,
+            base,
+            probs,
+            bit,
+            bit_pos,
         );
         let q_global = self.global_mixer.update(probs, bit, bit_pos);
-        self.master_mixer.update(&[q_bank, q_global, lzp_conf], bit, 0)
+        self.master_mixer
+            .update(&[q_bank, q_global, lzp_conf], bit, 0)
     }
 
     /// Feed a completed byte so byte-history context advances.
@@ -330,15 +353,11 @@ impl MixerBank {
 
     /// Hard reset (kept for API compatibility, but `decay` is preferred).
     pub fn reset(&mut self) {
-        for w in &mut self.bank_weights {
-            *w = W_INIT;
-        }
+        self.bank_weights.fill(W_INIT);
         for pw in &mut self.bank_pos_weights {
             pw.fill(0);
         }
-        for ls in &mut self.bank_lr_scales {
-            *ls = 1.0;
-        }
+        self.bank_lr_scales.fill(1.0);
         self.bank_lr = 0.02;
         self.global_mixer.reset();
         self.master_mixer.reset();

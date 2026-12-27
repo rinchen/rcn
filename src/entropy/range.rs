@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Entropy backend for `rcn`: a **bit coder** built on the audited [`ans`] rANS crate.
 //!
 //! `rcn` models data bit-by-bit (the logistic mixer emits a probability per bit), so
@@ -42,8 +44,8 @@ fn bit_table(p1: u16) -> &'static FrequencyTable {
 
 /// Bit-level arithmetic encoder over rANS.
 pub struct BitEncoder {
-    pending_bits: Vec<u8>,    // packed bits (LSB first within each byte)
-    pending_probs: Vec<u16>,  // corresponding probabilities
+    pending_bits: Vec<u8>,   // packed bits (LSB first within each byte)
+    pending_probs: Vec<u16>, // corresponding probabilities
     bit_count: usize,
 }
 
@@ -52,7 +54,7 @@ impl BitEncoder {
     #[must_use]
     pub fn with_capacity(cap: usize) -> Self {
         // Pack 8 bits per byte for bits, 1 u16 per bit for probs
-        let bytes_needed = (cap + 7) / 8;
+        let bytes_needed = cap.div_ceil(8);
         Self {
             pending_bits: Vec::with_capacity(bytes_needed),
             pending_probs: Vec::with_capacity(cap),

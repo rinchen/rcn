@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Byte-level PPM-style entropy codec (the "fast" path).
 //!
 //! The bit path (see [`crate::codec`]) runs eight model-predict + mixer-mix +
@@ -47,6 +49,7 @@ use crate::error::{RcnError, Result};
 
 /// Hashed order-2 contexts. 4 096 rows × 256 × u16 = 2 MB.
 const ORDER2_CTX: usize = 1 << 12;
+#[allow(dead_code)] // kept with the hashed order-2 model constants for experiments
 const ORDER2_MASK: usize = ORDER2_CTX - 1;
 /// Hashed order-2 contexts for small (binary/exec) blocks.
 const ORDER2_CTX_SMALL: usize = 1 << 10;
@@ -102,7 +105,7 @@ fn hash3(a: u8, b: u8, c: u8) -> usize {
 /// Input:  [a0, a1, a2, a3, a4, a5, a6, a7]
 /// Output: [a0, a0+a1, ..., a0+..+a3, a4+a0..a3, ..., a4+..+a7+a0..a3]
 #[inline(always)]
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_avx2")))]
 unsafe fn avx2_prefix_sum_epi32(v: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
     // Step 1: pairwise sums. `_mm256_slli_si256` shifts each 128-bit lane
     // toward higher indices (left), so each element gets the previous one.
@@ -116,7 +119,8 @@ unsafe fn avx2_prefix_sum_epi32(v: std::arch::x86_64::__m256i) -> std::arch::x86
     // The lower lane's total is s2[3] (the last element of the lower lane).
     // Broadcasting it only to the upper lane keeps the lower lane intact.
     let lower_sum = std::arch::x86_64::_mm256_extract_epi32::<3>(s2);
-    let upper_sum = std::arch::x86_64::_mm256_set_epi32(0, 0, 0, 0, lower_sum, lower_sum, lower_sum, lower_sum);
+    let upper_sum =
+        std::arch::x86_64::_mm256_set_epi32(0, 0, 0, 0, lower_sum, lower_sum, lower_sum, lower_sum);
     std::arch::x86_64::_mm256_add_epi32(s2, upper_sum)
 }
 
@@ -126,7 +130,7 @@ unsafe fn avx2_prefix_sum_epi32(v: std::arch::x86_64::__m256i) -> std::arch::x86
 /// Each chunk: loads 8 u16 counts → widens to u32 → `idx = (cnt*inv)>>20`
 /// → `weighted = idx*BUDGET` → prefix sum → chain offset from previous
 /// chunks → extract to scalar for the threshold/target search.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_avx2")))]
 #[target_feature(enable = "avx2")]
 unsafe fn walk_dist_avx2(
     counts: *const u16,
@@ -137,7 +141,7 @@ unsafe fn walk_dist_avx2(
 ) -> WalkResult {
     use std::arch::x86_64::*;
 
-    let budget = BUDGET as u32;
+    let budget = BUDGET;
     let inv_v = _mm256_set1_epi32(inv as i32);
     let budget_v = _mm256_set1_epi32(budget as i32);
     let mut prev_r: u64 = 0;
@@ -152,32 +156,35 @@ unsafe fn walk_dist_avx2(
     for chunk_start in (0..256).step_by(32) {
         // Load 32 u16 counts, widen to u32
         let c0 = _mm256_cvtepu16_epi32(_mm_loadu_si128(
-            counts.add(base + chunk_start) as *const __m128i,
+            counts.add(base + chunk_start) as *const __m128i
         ));
         let c1 = _mm256_cvtepu16_epi32(_mm_loadu_si128(
-            counts.add(base + chunk_start + 8) as *const __m128i,
+            counts.add(base + chunk_start + 8) as *const __m128i
         ));
         let c2 = _mm256_cvtepu16_epi32(_mm_loadu_si128(
-            counts.add(base + chunk_start + 16) as *const __m128i,
+            counts.add(base + chunk_start + 16) as *const __m128i
         ));
         let c3 = _mm256_cvtepu16_epi32(_mm_loadu_si128(
-            counts.add(base + chunk_start + 24) as *const __m128i,
+            counts.add(base + chunk_start + 24) as *const __m128i
         ));
 
         /// [x86_64] Multiply u16 counts (zero-extended to u32) by u32 reciprocal,
-/// produce u32 index = (cnt * inv) >> 20 (low 32 bits only).
-/// Safe for non-power-of-two totals t where cnt * inv < 2^32 for all cnt ≤ t.
-#[inline(always)]
-unsafe fn avx2_mul_epu32_to_i32(a: std::arch::x86_64::__m256i, inv: std::arch::x86_64::__m256i) -> std::arch::x86_64::__m256i {
-    let inv_u32 = _mm256_castps_si256(_mm256_castsi256_ps(inv));
-    _mm256_mullo_epi32(a, inv_u32)
-}
+        /// produce u32 index = (cnt * inv) >> 20 (low 32 bits only).
+        /// Safe for non-power-of-two totals t where cnt * inv < 2^32 for all cnt ≤ t.
+        #[inline(always)]
+        unsafe fn avx2_mul_epu32_to_i32(
+            a: std::arch::x86_64::__m256i,
+            inv: std::arch::x86_64::__m256i,
+        ) -> std::arch::x86_64::__m256i {
+            let inv_u32 = _mm256_castps_si256(_mm256_castsi256_ps(inv));
+            _mm256_mullo_epi32(a, inv_u32)
+        }
 
-// idx = (cnt * inv) >> 20 where cnt is u16 zero-extended to u32, inv is u32
-let idx0 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c0, inv_v), 20);
-let idx1 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c1, inv_v), 20);
-let idx2 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c2, inv_v), 20);
-let idx3 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c3, inv_v), 20);
+        // idx = (cnt * inv) >> 20 where cnt is u16 zero-extended to u32, inv is u32
+        let idx0 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c0, inv_v), 20);
+        let idx1 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c1, inv_v), 20);
+        let idx2 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c2, inv_v), 20);
+        let idx3 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c3, inv_v), 20);
 
         // weighted = idx * BUDGET
         let w0 = _mm256_mullo_epi32(idx0, budget_v);
@@ -224,7 +231,7 @@ let idx3 = _mm256_srli_epi32(avx2_mul_epu32_to_i32(c3, inv_v), 20);
             let start = chunk_start + chunk_idx * 8;
             for (i, &cum_val) in buf.iter().enumerate() {
                 let s = start + i;
-                let r = ((cum_val as u64 + FRAC_ROUND) >> FRAC_BITS);
+                let r = (cum_val as u64 + FRAC_ROUND) >> FRAC_BITS;
                 let base_s = (r as i64 - prev_r as i64) as u64;
                 prev_r = r;
                 let f = 1u32 + base_s as u32;
@@ -372,6 +379,7 @@ unsafe fn walk_dist_neon(
 /// are O(1) for the context selector.
 struct ByteCountModel {
     counts: Vec<u16>,
+    #[allow(dead_code)] // retained for diagnostic/model experiments
     num_ctx: usize,
     totals: Vec<u32>,
     distinct: Vec<u32>,
@@ -408,15 +416,10 @@ impl ByteCountModel {
     /// symbol 255 absorbs any leftover mass so encode and decode agree on
     /// range [cum_before_255, SCALE) for it.
     #[inline(always)]
-    fn walk_dist(
-        &self,
-        ctx: usize,
-        target: Option<u8>,
-        cdf: Option<u32>,
-    ) -> WalkResult {
+    fn walk_dist(&self, ctx: usize, target: Option<u8>, cdf: Option<u32>) -> WalkResult {
         let base = ctx * 256;
         let t = u64::from(self.totals[ctx].max(1));
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
 
         #[cfg(all(target_arch = "x86_64", not(feature = "no_avx2")))]
         {
@@ -425,12 +428,14 @@ impl ByteCountModel {
             // (single symbol dominates the context). Guard: disable AVX2 for power-of-two totals.
             let use_avx2 = is_x86_feature_detected!("avx2") && !t.is_power_of_two();
             if use_avx2 {
+                // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- safe wrapper around guarded SIMD
                 return unsafe { walk_dist_avx2(self.counts.as_ptr(), base, inv, target, cdf) };
             }
         }
 
         #[cfg(target_arch = "aarch64")]
         {
+            // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- safe wrapper around SIMD
             return unsafe { walk_dist_neon(self.counts.as_ptr(), base, inv, target, cdf) };
         }
 
@@ -448,7 +453,7 @@ impl ByteCountModel {
     ) -> WalkResult {
         let base = ctx * 256;
         let t = u64::from(self.totals[ctx].max(1));
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
         walk_dist_scalar(&self.counts, base, inv, target, cdf)
     }
 
@@ -465,21 +470,18 @@ impl ByteCountModel {
             return None;
         }
         let base = ctx * 256;
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- parity test helper around guarded SIMD
         Some(unsafe { walk_dist_avx2(self.counts.as_ptr(), base, inv, target, cdf) })
     }
 
     /// Call the NEON path directly (aarch64).
     #[cfg(all(test, target_arch = "aarch64"))]
-    fn walk_dist_neon_only(
-        &self,
-        ctx: usize,
-        target: Option<u8>,
-        cdf: Option<u32>,
-    ) -> WalkResult {
+    fn walk_dist_neon_only(&self, ctx: usize, target: Option<u8>, cdf: Option<u32>) -> WalkResult {
         let base = ctx * 256;
         let t = u64::from(self.totals[ctx].max(1));
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
+        // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- parity test helper around SIMD
         unsafe { walk_dist_neon(self.counts.as_ptr(), base, inv, target, cdf) }
     }
 
@@ -591,8 +593,7 @@ fn walk_dist_scalar(
 #[inline(always)]
 fn pick_order(t1: u32, d1: u32, t2: u32, d2: u32) -> Order {
     if t2 >= MIN_T2
-        && (t1 < MIN_T1
-            || u64::from(t2) * u64::from(d1 + 1) >= u64::from(t1) * u64::from(d2 + 1))
+        && (t1 < MIN_T1 || u64::from(t2) * u64::from(d1 + 1) >= u64::from(t1) * u64::from(d2 + 1))
     {
         Order::Order2
     } else if t1 >= MIN_T1 {
@@ -606,13 +607,10 @@ fn pick_order(t1: u32, d1: u32, t2: u32, d2: u32) -> Order {
 #[inline(always)]
 fn pick_order_deep(t1: u32, d1: u32, t2: u32, d2: u32, t3: u32, d3: u32) -> Order {
     if t3 >= MIN_T3
-        && (t2 < MIN_T2
-            || u64::from(t3) * u64::from(d2 + 1) >= u64::from(t2) * u64::from(d3 + 1))
+        && (t2 < MIN_T2 || u64::from(t3) * u64::from(d2 + 1) >= u64::from(t2) * u64::from(d3 + 1))
     {
         // Prefer o3 over o2 when concentrated; still fall through vs o1/o0.
-        if t1 < MIN_T1
-            || u64::from(t3) * u64::from(d1 + 1) >= u64::from(t1) * u64::from(d3 + 1)
-        {
+        if t1 < MIN_T1 || u64::from(t3) * u64::from(d1 + 1) >= u64::from(t1) * u64::from(d3 + 1) {
             return Order::Order3;
         }
     }
@@ -867,9 +865,9 @@ pub fn decompress_block_with_matches(
         let (dist, new_offset) = read_varint(&raw_side, offset)
             .ok_or_else(|| RcnError::CorruptBlock("truncated byte match record (dist)".into()))?;
         offset = new_offset;
-        let pos = prev_pos.checked_add(delta_pos).ok_or_else(|| {
-            RcnError::CorruptBlock("byte match position overflow".into())
-        })?;
+        let pos = prev_pos
+            .checked_add(delta_pos)
+            .ok_or_else(|| RcnError::CorruptBlock("byte match position overflow".into()))?;
         if pos >= orig_len || len == 0 || len > orig_len - pos {
             return Err(RcnError::CorruptBlock("invalid byte match run".into()));
         }
@@ -1191,7 +1189,7 @@ mod tests {
     fn roundtrip_deterministic_streams() {
         roundtrip(b"");
         roundtrip(b"a");
-        roundtrip(&vec![0x41; 64]);
+        roundtrip(&[0x41; 64]);
         roundtrip(&(0u8..=255).collect::<Vec<_>>());
         roundtrip(&(0u8..=255).cycle().take(4096).collect::<Vec<_>>());
     }
@@ -1221,7 +1219,7 @@ mod tests {
 
     #[test]
     fn compress_is_smaller_on_redundant() {
-        let data: Vec<u8> = std::iter::repeat(b'x').take(4096).collect();
+        let data: Vec<u8> = std::iter::repeat_n(b'x', 4096).collect();
         let comp = compress_block(&data);
         assert!(comp.len() < data.len(), "redundant data should shrink");
     }
@@ -1230,7 +1228,11 @@ mod tests {
     fn order_selection_uses_concentration() {
         assert_eq!(pick_order(0, 0, 0, 0), Order::Order0);
         assert_eq!(pick_order(1, 1, 0, 0), Order::Order0, "t1 below MIN_T1");
-        assert_eq!(pick_order(3, 2, 4, 4), Order::Order1, "order-2 too scattered");
+        assert_eq!(
+            pick_order(3, 2, 4, 4),
+            Order::Order1,
+            "order-2 too scattered"
+        );
         assert_eq!(
             pick_order(3, 2, 4, 1),
             Order::Order2,

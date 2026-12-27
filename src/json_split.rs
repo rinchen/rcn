@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! JSON-aware stream splitting for specialized modeling.
 //!
 //! Structured JSON text compresses poorly under generic bit-level models because

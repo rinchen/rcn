@@ -71,8 +71,9 @@ cargo build --profile release-prof        # symbols for sample/Instruments
 rcn self-test                             # wraps cargo test --lib
 ```
 
-Pre-commit: `.pre-commit-config.yaml` runs `cargo build` +
-`cargo test --features no_avx2` (mirrors CI).
+Pre-commit: `.pre-commit-config.yaml` runs formatting, clippy, build, tests,
+and Markdown lint. See [`docs/TESTING.md`](docs/TESTING.md) for the full test,
+coverage, fuzzing, and CI check reference.
 
 ### Profile-guided optimization (W7)
 

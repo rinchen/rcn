@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Lazy multi-context LZP pre-stage.
 //!
 //! Extends the base LZP with two zstd-inspired techniques:
@@ -39,6 +41,7 @@ pub struct LazyLzp {
     bit_pos: u8,
 }
 
+#[allow(dead_code)] // LazyLzp is retained as an experimental alternative model
 impl LazyLzp {
     #[must_use]
     pub fn new() -> Self {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Concrete model enum for the default Slow stacks (V3).
 //!
 //! Replaces `Box<dyn BitModel>` in the hot predict→update loop with a closed

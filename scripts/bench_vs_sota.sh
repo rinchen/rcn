@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 #
 # bench_vs_sota.sh — compare `rcn` against reference compressors on a corpus.
 #

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Joey Stanford
 """S2: single-file site bundles — rcn vs per-file / whole-file baselines.
 
 Benchmarks every bundle in spikes/corpus/web as one artifact (single frame, per

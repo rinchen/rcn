@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! XML-aware stream splitting for specialized modeling.
 //!
 //! Coarse three-way split (tags / attributes / text) via a single-pass scan —

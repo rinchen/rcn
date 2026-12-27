@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 //! Core codec: glue the classifier, bit models, two-level logistic mixer, rANS backend,
 //! and the `RCN1` container into `compress` / `decompress`.
 //!
@@ -574,7 +576,10 @@ where
                 .par_iter()
                 .map_init(crate::wire::WireScratch::new, |scratch, &i| {
                     let (mi, start, end, kind) = segments[i];
-                    (i, encode_block_wire_scratch(&bufs[mi][start..end], kind, scratch))
+                    (
+                        i,
+                        encode_block_wire_scratch(&bufs[mi][start..end], kind, scratch),
+                    )
                 })
                 .collect();
             for (i, r) in parallel_out {
@@ -739,10 +744,7 @@ fn encode_block_fastish(
 }
 
 /// Level `-1`: hash-chain LZ. Copy when the wire payload does not shrink.
-fn encode_block_wire(
-    block_data: &[u8],
-    kind: crate::classify::BlockKind,
-) -> (Vec<u8>, u8, usize) {
+fn encode_block_wire(block_data: &[u8], kind: crate::classify::BlockKind) -> (Vec<u8>, u8, usize) {
     let mut scratch = crate::wire::WireScratch::new();
     encode_block_wire_scratch(block_data, kind, &mut scratch)
 }
@@ -794,7 +796,7 @@ fn encode_block_general(
         // while keeping block encode time reasonable. Falls back to METHOD_BYTE_TEXT
         // (plain byte CM) when no transform wins.
         match_hist.clear();
-        let trial = if block_data.len() >= 1 * 1024 * 1024 {
+        let trial = if block_data.len() >= 1024 * 1024 {
             bwt::compress_text_with_trial(block_data, None)
         } else {
             bwt::BwtPathResult {
@@ -1079,6 +1081,7 @@ fn compress_block(
 }
 
 /// Plain CM encoding (no match side-stream).
+#[allow(dead_code)] // legacy no-side-stream path retained for reference
 fn encode_block_plain(
     models: &mut [crate::model::stack_enum::StackModel],
     mixer: &mut MixerBank,
@@ -1180,7 +1183,7 @@ fn encode_block_with_matches(
     let mut probs: [u16; 12] = [2048; 12];
     let n = models.len();
     let lzp_conf_default = 2048u16;
-    let mut enc_bit = |bit: bool, p: u16| enc.encode_bit(bit, p);
+    let _enc_bit = |bit: bool, p: u16| enc.encode_bit(bit, p);
 
     // Helper closure: feed a byte through models+mixer WITHOUT rANS encoding.
     // Used for matched bytes — they must update context state but not produce
@@ -1333,6 +1336,7 @@ fn scan_matches(block: &[u8], kind: crate::classify::BlockKind, hist: &[u8]) -> 
     runs
 }
 
+#[allow(dead_code)] // legacy helper retained for reference
 fn find_match_distance(data: &[u8], pos: usize, len: usize) -> usize {
     if pos < len || len == 0 {
         return 0;
@@ -1385,6 +1389,7 @@ fn decode_block(
     )
 }
 
+#[allow(dead_code)] // legacy no-side-stream decoder retained for reference
 fn decode_block_plain(
     comp: &[u8],
     orig_len: usize,
@@ -2106,8 +2111,7 @@ mod tests {
     #[test]
     fn json_round_trips() {
         let json = b"{\"name\":\"rcn\",\"level\":3,\"models\":[\"order0\",\"order1\",\"order2\",\"sparse\",\"exec\",\"lzp\"],\"ratio\":0.42}\n";
-        let original: Vec<u8> = std::iter::repeat(json.as_ref())
-            .take(4000)
+        let original: Vec<u8> = std::iter::repeat_n(json.as_ref(), 4000)
             .flatten()
             .copied()
             .collect();
@@ -2175,8 +2179,7 @@ mod tests {
     fn compress_mode_fast_json_round_trips() {
         let json =
             b"{\"name\":\"rcn\",\"level\":3,\"models\":[\"order0\",\"order1\"],\"ratio\":0.42}\n";
-        let original: Vec<u8> = std::iter::repeat(json.as_ref())
-            .take(4000)
+        let original: Vec<u8> = std::iter::repeat_n(json.as_ref(), 4000)
             .flatten()
             .copied()
             .collect();

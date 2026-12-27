@@ -1,4 +1,6 @@
 #![no_main]
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Joey Stanford
 
 use libfuzzer_sys::fuzz_target;
 use rcn::codec::{
