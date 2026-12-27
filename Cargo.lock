@@ -509,7 +509,7 @@ dependencies = [
 
 [[package]]
 name = "rcn"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "ans",
  "byteorder",
