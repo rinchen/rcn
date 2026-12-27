@@ -470,7 +470,7 @@ impl ByteCountModel {
             return None;
         }
         let base = ctx * 256;
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
         // nosemgrep: rust.lang.security.unsafe-usage.unsafe-usage -- parity test helper around guarded SIMD
         Some(unsafe { walk_dist_avx2(self.counts.as_ptr(), base, inv, target, cdf) })
     }
