@@ -26,7 +26,6 @@
 //! SSE/APM fix the probability directly in logit space, which is what the
 //! cascade stages in PAQ8/CMIX actually do.
 
-use crate::model::BitModel;
 use std::sync::LazyLock;
 
 /// 12-bit probability precision (must match the rANS backend).
@@ -40,12 +39,14 @@ const SSE_BINS: usize = 16;
 const APM_BINS: usize = 16;
 
 /// Number of word-hash buckets for APM2.
+#[allow(dead_code)] // retained for future APM2/SSE model experiments
 const APM2_BUCKETS: usize = 4096;
 
 /// Initial learning rate for SSE (decays per 16k bits).
 const SSE_LR_INIT: f32 = 0.01;
 
 /// Learning rate for APM/APM2 stages.
+#[allow(dead_code)] // retained alongside the APM experiment code
 const APM_LR: f32 = 0.015;
 
 /// Bits of decay window (2^14 = 16384 bits per halving).
@@ -57,9 +58,9 @@ const LR_DECAY_BITS: u32 = 14;
 /// This replaces the hot `ln()` call (13 samples in profile).
 static STRETCH_LUT: LazyLock<[f32; 4096]> = LazyLock::new(|| {
     let mut lut = [0.0f32; 4096];
-    for i in 0..=4095 {
+    for (i, slot) in lut.iter_mut().enumerate() {
         let p = (i as f32 + 0.5) / (PROB_MAX as f32 + 1.0);
-        lut[i] = if p <= 1e-6 {
+        *slot = if p <= 1e-6 {
             -7.0
         } else if p >= 1.0 - 1e-6 {
             7.0
@@ -273,7 +274,7 @@ mod tests {
     fn table_refine_unchanged_at_init() {
         let table = QuantTable::new(2048, SSE_BINS);
         let p = 2048u16;
-        let ctx = (usize::from(b't') << 3) | 0;
+        let ctx = usize::from(b't') << 3;
         let refined = table.refine(p, ctx);
         assert!(
             (refined as i32 - p as i32).abs() <= 1,
@@ -286,7 +287,7 @@ mod tests {
     #[test]
     fn table_update_shifts_prediction() {
         let mut table = QuantTable::new(2048, SSE_BINS);
-        let ctx = (usize::from(b't') << 3) | 0;
+        let ctx = usize::from(b't') << 3;
         for _ in 0..100 {
             table.update(true, 2048, ctx);
         }

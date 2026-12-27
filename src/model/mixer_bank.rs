@@ -352,15 +352,11 @@ impl MixerBank {
 
     /// Hard reset (kept for API compatibility, but `decay` is preferred).
     pub fn reset(&mut self) {
-        for w in &mut self.bank_weights {
-            *w = W_INIT;
-        }
+        self.bank_weights.fill(W_INIT);
         for pw in &mut self.bank_pos_weights {
             pw.fill(0);
         }
-        for ls in &mut self.bank_lr_scales {
-            *ls = 1.0;
-        }
+        self.bank_lr_scales.fill(1.0);
         self.bank_lr = 0.02;
         self.global_mixer.reset();
         self.master_mixer.reset();

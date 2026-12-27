@@ -104,8 +104,11 @@ pub struct LogisticMixer {
     adam_t: u32,
     adam_m: Vec<f32>,
     adam_v: Vec<f32>,
+    #[allow(dead_code)] // Adam state kept for API compatibility
     beta1: f32,
+    #[allow(dead_code)]
     beta2: f32,
+    #[allow(dead_code)]
     eps: f32,
 }
 
@@ -247,6 +250,7 @@ impl LogisticMixer {
     }
 
     #[inline]
+    #[allow(dead_code)] // retained for mixer experiments
     fn stretch_of(&self, p: u16) -> i16 {
         stretch_table()[(p as usize).clamp(1, 4095)]
     }
@@ -354,8 +358,8 @@ impl LogisticMixer {
         bit_pos: u8,
         weights: &[i32],
         pos_weights: &[[i32; 8]],
-        lr_scales: &[f32],
-        n_models: usize,
+        _lr_scales: &[f32],
+        _n_models: usize,
         base: usize,
     ) -> (i64, u16, [i16; 16]) {
         let b = usize::from(bit_pos.min(7));
@@ -380,7 +384,7 @@ impl LogisticMixer {
         weights: &mut [i32],
         pos_weights: &mut [[i32; 8]],
         lr_scales: &[f32],
-        n_models: usize,
+        _n_models: usize,
         base: usize,
         probs: &[u16],
         bit: bool,
@@ -424,7 +428,7 @@ impl LogisticMixer {
         weights: &mut [i32],
         pos_weights: &mut [[i32; 8]],
         lr_scales: &[f32],
-        n_models: usize,
+        _n_models: usize,
         base: usize,
         stretches: &[i16; 16],
     ) -> u16 {

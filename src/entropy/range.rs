@@ -54,7 +54,7 @@ impl BitEncoder {
     #[must_use]
     pub fn with_capacity(cap: usize) -> Self {
         // Pack 8 bits per byte for bits, 1 u16 per bit for probs
-        let bytes_needed = (cap + 7) / 8;
+        let bytes_needed = cap.div_ceil(8);
         Self {
             pending_bits: Vec::with_capacity(bytes_needed),
             pending_probs: Vec::with_capacity(cap),

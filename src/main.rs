@@ -222,8 +222,8 @@ fn run() -> Result<(), String> {
 }
 
 fn cmd_compress(
-    input: &PathBuf,
-    output: &PathBuf,
+    input: &Path,
+    output: &Path,
     backend: &str,
     level: Option<Level>,
     mode: Option<ModeArg>,

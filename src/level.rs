@@ -7,13 +7,14 @@
 use crate::codec::CodecMode;
 
 /// Named compression level. Default is [`Level::Archive`] (`-9`, hybrid).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Level {
     /// Wire: hash-chain LZ + optional order-0 rANS. Target: `lz4 -9`, `zstd -1`.
     Wire,
     /// General: byte CM + DP-LZP, no BWT trials. Target: `gzip -9`.
     General,
     /// Archive (default): hybrid Fast Text + Slow Binary. Target: `zstd -19`.
+    #[default]
     Archive,
     /// Max: Slow bit CM on every block. Target: xz / brotli ratio stretch.
     Max,
@@ -63,12 +64,6 @@ impl Level {
             Self::Archive => "zstd -19 (stretch: xz -9, brotli -11)",
             Self::Max => "xz -9, brotli -11 (ratio stretch)",
         }
-    }
-}
-
-impl Default for Level {
-    fn default() -> Self {
-        Self::Archive
     }
 }
 

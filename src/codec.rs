@@ -796,7 +796,7 @@ fn encode_block_general(
         // while keeping block encode time reasonable. Falls back to METHOD_BYTE_TEXT
         // (plain byte CM) when no transform wins.
         match_hist.clear();
-        let trial = if block_data.len() >= 1 * 1024 * 1024 {
+        let trial = if block_data.len() >= 1024 * 1024 {
             bwt::compress_text_with_trial(block_data, None)
         } else {
             bwt::BwtPathResult {
@@ -1081,6 +1081,7 @@ fn compress_block(
 }
 
 /// Plain CM encoding (no match side-stream).
+#[allow(dead_code)] // legacy no-side-stream path retained for reference
 fn encode_block_plain(
     models: &mut [crate::model::stack_enum::StackModel],
     mixer: &mut MixerBank,
@@ -1182,7 +1183,7 @@ fn encode_block_with_matches(
     let mut probs: [u16; 12] = [2048; 12];
     let n = models.len();
     let lzp_conf_default = 2048u16;
-    let mut enc_bit = |bit: bool, p: u16| enc.encode_bit(bit, p);
+    let _enc_bit = |bit: bool, p: u16| enc.encode_bit(bit, p);
 
     // Helper closure: feed a byte through models+mixer WITHOUT rANS encoding.
     // Used for matched bytes — they must update context state but not produce
@@ -1335,6 +1336,7 @@ fn scan_matches(block: &[u8], kind: crate::classify::BlockKind, hist: &[u8]) -> 
     runs
 }
 
+#[allow(dead_code)] // legacy helper retained for reference
 fn find_match_distance(data: &[u8], pos: usize, len: usize) -> usize {
     if pos < len || len == 0 {
         return 0;
@@ -1387,6 +1389,7 @@ fn decode_block(
     )
 }
 
+#[allow(dead_code)] // legacy no-side-stream decoder retained for reference
 fn decode_block_plain(
     comp: &[u8],
     orig_len: usize,
@@ -2108,8 +2111,7 @@ mod tests {
     #[test]
     fn json_round_trips() {
         let json = b"{\"name\":\"rcn\",\"level\":3,\"models\":[\"order0\",\"order1\",\"order2\",\"sparse\",\"exec\",\"lzp\"],\"ratio\":0.42}\n";
-        let original: Vec<u8> = std::iter::repeat(json.as_ref())
-            .take(4000)
+        let original: Vec<u8> = std::iter::repeat_n(json.as_ref(), 4000)
             .flatten()
             .copied()
             .collect();
@@ -2177,8 +2179,7 @@ mod tests {
     fn compress_mode_fast_json_round_trips() {
         let json =
             b"{\"name\":\"rcn\",\"level\":3,\"models\":[\"order0\",\"order1\"],\"ratio\":0.42}\n";
-        let original: Vec<u8> = std::iter::repeat(json.as_ref())
-            .take(4000)
+        let original: Vec<u8> = std::iter::repeat_n(json.as_ref(), 4000)
             .flatten()
             .copied()
             .collect();

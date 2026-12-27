@@ -49,6 +49,7 @@ use crate::error::{RcnError, Result};
 
 /// Hashed order-2 contexts. 4 096 rows × 256 × u16 = 2 MB.
 const ORDER2_CTX: usize = 1 << 12;
+#[allow(dead_code)] // kept with the hashed order-2 model constants for experiments
 const ORDER2_MASK: usize = ORDER2_CTX - 1;
 /// Hashed order-2 contexts for small (binary/exec) blocks.
 const ORDER2_CTX_SMALL: usize = 1 << 10;
@@ -378,6 +379,7 @@ unsafe fn walk_dist_neon(
 /// are O(1) for the context selector.
 struct ByteCountModel {
     counts: Vec<u16>,
+    #[allow(dead_code)] // retained for diagnostic/model experiments
     num_ctx: usize,
     totals: Vec<u32>,
     distinct: Vec<u32>,
@@ -417,7 +419,7 @@ impl ByteCountModel {
     fn walk_dist(&self, ctx: usize, target: Option<u8>, cdf: Option<u32>) -> WalkResult {
         let base = ctx * 256;
         let t = u64::from(self.totals[ctx].max(1));
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
 
         #[cfg(all(target_arch = "x86_64", not(feature = "no_avx2")))]
         {
@@ -449,7 +451,7 @@ impl ByteCountModel {
     ) -> WalkResult {
         let base = ctx * 256;
         let t = u64::from(self.totals[ctx].max(1));
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
         walk_dist_scalar(&self.counts, base, inv, target, cdf)
     }
 
@@ -475,7 +477,7 @@ impl ByteCountModel {
     fn walk_dist_neon_only(&self, ctx: usize, target: Option<u8>, cdf: Option<u32>) -> WalkResult {
         let base = ctx * 256;
         let t = u64::from(self.totals[ctx].max(1));
-        let inv = u32::from(reciprocal_table()[t as usize]);
+        let inv = reciprocal_table()[t as usize];
         unsafe { walk_dist_neon(self.counts.as_ptr(), base, inv, target, cdf) }
     }
 
@@ -1183,7 +1185,7 @@ mod tests {
     fn roundtrip_deterministic_streams() {
         roundtrip(b"");
         roundtrip(b"a");
-        roundtrip(&vec![0x41; 64]);
+        roundtrip(&[0x41; 64]);
         roundtrip(&(0u8..=255).collect::<Vec<_>>());
         roundtrip(&(0u8..=255).cycle().take(4096).collect::<Vec<_>>());
     }
@@ -1213,7 +1215,7 @@ mod tests {
 
     #[test]
     fn compress_is_smaller_on_redundant() {
-        let data: Vec<u8> = std::iter::repeat(b'x').take(4096).collect();
+        let data: Vec<u8> = std::iter::repeat_n(b'x', 4096).collect();
         let comp = compress_block(&data);
         assert!(comp.len() < data.len(), "redundant data should shrink");
     }

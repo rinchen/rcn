@@ -41,6 +41,7 @@ pub struct LazyLzp {
     bit_pos: u8,
 }
 
+#[allow(dead_code)] // LazyLzp is retained as an experimental alternative model
 impl LazyLzp {
     #[must_use]
     pub fn new() -> Self {

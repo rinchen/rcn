@@ -34,6 +34,14 @@ rayon = ["dep:rayon"]
 [dev-dependencies]
 criterion = "0.8"
 
+[lints.clippy]
+# Index-based loops and wide internal signatures are deliberate in the codec
+# math/model code; clippy still checks the rest of the default lint set.
+needless_range_loop = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+result_unit_err = "allow"
+
 [[bench]]
 name = "throughput"
 harness = false

@@ -338,9 +338,7 @@ impl BitModel for PpmdSsm {
         for a in &mut self.sparse_asm {
             a.reset();
         }
-        for s in &mut self.see.states {
-            *s = 0;
-        }
+        self.see.states.fill(0);
         self.last_used.set(0);
         self.last_escaped_orders.set(0);
     }
